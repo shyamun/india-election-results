@@ -1,0 +1,11 @@
+{
+  "_help": "Elections the scheduled scraper follows. On counting day, open results.eci.gov.in, copy the address of that day's results folder (it looks like https://results.eci.gov.in/ResultAcGenMar2027/) into base_url, and set active to true. Set active back to false once every seat is declared. 'states' maps ECI state codes to seat counts; a null count is filled in from the last election.",
+  "elections": [
+    {"id": "ae-uttar-pradesh-2027", "type": "assembly", "state": "Uttar Pradesh", "year": 2027, "title": "Uttar Pradesh Assembly 2027", "base_url": null, "states": {"S24": 403}, "active": false},
+    {"id": "ae-punjab-2027", "type": "assembly", "state": "Punjab", "year": 2027, "title": "Punjab Assembly 2027", "base_url": null, "states": {"S19": 117}, "active": false},
+    {"id": "ae-uttarakhand-2027", "type": "assembly", "state": "Uttarakhand", "year": 2027, "title": "Uttarakhand Assembly 2027", "base_url": null, "states": {"S28": 70}, "active": false},
+    {"id": "ae-goa-2027", "type": "assembly", "state": "Goa", "year": 2027, "title": "Goa Assembly 2027", "base_url": null, "states": {"S05": 40}, "active": false},
+    {"id": "ae-manipur-2027", "type": "assembly", "state": "Manipur", "year": 2027, "title": "Manipur Assembly 2027", "base_url": null, "states": {"S14": 60}, "active": false},
+    {"id": "ae-kerala-2026-check", "type": "assembly", "state": "Kerala", "year": 2026, "title": "Kerala Assembly 2026 (test entry: re-reads the May 2026 counting pages)", "base_url": "https://results.eci.gov.in/ResultAcGenMay2026/", "states": {"S11": 140}, "active": false}
+  ]
+}
