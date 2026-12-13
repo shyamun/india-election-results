@@ -15,7 +15,7 @@ election; "active": true means it is scraped on the next run.
 Usage:
     python -m scraper.eci_live                 # every active entry in watch.json
     python -m scraper.eci_live --id ae-uttar-pradesh-2027
-    python -m scraper.eci_live --id ... --limit 3   # first 3 seats only, to test
+    python -m scraper.eci_live --id ... --limit 3 --dry-run   # test: read 3 seats, save nothing
 """
 
 import argparse
@@ -228,9 +228,9 @@ def scrape(entry, limit=None, log=print):
     return cons, names, failed
 
 
-def run(entry, limit=None, force=False, log=print):
+def run(entry, limit=None, force=False, dry_run=False, log=print):
     path = model.path_for(entry["id"])
-    if os.path.exists(path) and not force:
+    if os.path.exists(path) and not force and not dry_run:
         with open(path, encoding="utf-8") as f:
             if json.load(f).get("status") == "final" and not entry.get("source_is_live"):
                 log("%s already holds final results; skipping (use --force)" % entry["id"])
@@ -253,6 +253,13 @@ def run(entry, limit=None, force=False, log=print):
         "parties": names,
         "constituencies": cons,
     }
+    if dry_run:
+        model.finish(el)
+        top = ", ".join("%s %d" % (p["party"], p["won"] + p.get("leading", 0)) for p in el["summary"]["parties"][:5])
+        log("%s (dry run, nothing saved): %s, %d seats read; %s" % (entry["id"], status, len(cons), top))
+        for c in cons[:3]:
+            log("  %d %s: %s" % (c["no"], c["name"], "; ".join("%s (%s) %s" % (k[0], k[1], k[2]) for k in c["candidates"][:3])))
+        return False
     changed = model.write_election(model.finish(el))
     log("%s: %s, %d seats, %s" % (entry["id"], status, len(cons), "updated" if changed else "no change"))
     return changed
@@ -268,6 +275,7 @@ def main(argv=None):
     ap.add_argument("--id", help="scrape this watch.json entry even if it is not active")
     ap.add_argument("--limit", type=int, help="read only this many seats (for testing)")
     ap.add_argument("--force", action="store_true", help="overwrite an election already marked final")
+    ap.add_argument("--dry-run", action="store_true", help="read and print, but save nothing")
     args = ap.parse_args(argv)
     entries = load_watch()
     if args.id:
@@ -282,7 +290,7 @@ def main(argv=None):
     errors = 0
     for entry in entries:
         try:
-            run(entry, limit=args.limit, force=args.force)
+            run(entry, limit=args.limit, force=args.force, dry_run=args.dry_run)
         except fetch.Blocked as e:
             errors += 1
             print("BLOCKED: %s" % e, file=sys.stderr)

@@ -69,7 +69,7 @@ Lok Sabha files also have `by_state`, the same summary for each state. Local bod
 
 For a new Lok Sabha election, add an entry with `"type": "lok_sabha"` and a `states` map of every ECI state code (see `scraper/states.py`) to its seat count.
 
-To run it by hand: `python -m scraper.eci_live --id ae-uttar-pradesh-2027` (add `--limit 3` for a quick test).
+To run it by hand: `python -m scraper.eci_live --id ae-uttar-pradesh-2027`. For a quick test that saves nothing, add `--limit 3 --dry-run`, or run the "Scrape new results" workflow from the Actions tab with "Test only" ticked.
 
 The scraper is polite: it reads robots.txt, waits 1.5 seconds between pages, retries gently, and sends a plain user agent with no personal details.
 

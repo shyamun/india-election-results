@@ -11,6 +11,10 @@ on:
       id:
         description: "watch.json id to scrape even if not active (optional)"
         required: false
+      test:
+        description: "Test only: read 3 seats of that id, print them, save nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -33,15 +37,20 @@ jobs:
         run: |
           python -c "import json,sys; e=json.load(open('watch.json'))['elections']; sys.exit(0 if any(x.get('active') for x in e) else 1)" \
             && echo "go=true" >> "$GITHUB_OUTPUT" || echo "go=false" >> "$GITHUB_OUTPUT"
+      - name: Test read (saves nothing)
+        if: inputs.test && inputs.id != ''
+        env:
+          ID: ${{ inputs.id }}
+        run: python -m scraper.eci_live --id "$ID" --limit 3 --dry-run
       - name: Scrape
-        if: steps.watch.outputs.go == 'true' || inputs.id != ''
+        if: (steps.watch.outputs.go == 'true' || inputs.id != '') && !inputs.test
         env:
           ID: ${{ inputs.id }}
         run: |
           if [ -n "$ID" ]; then python -m scraper.eci_live --id "$ID"; else python -m scraper.eci_live; fi
           python -m scraper.build_index
       - name: Commit new results
-        if: steps.watch.outputs.go == 'true' || inputs.id != ''
+        if: (steps.watch.outputs.go == 'true' || inputs.id != '') && !inputs.test
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
