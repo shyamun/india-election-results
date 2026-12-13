@@ -73,7 +73,7 @@ To run it by hand: `python -m scraper.eci_live --id ae-uttar-pradesh-2027`. For 
 
 The scraper is polite: it reads robots.txt, waits 1.5 seconds between pages, retries gently, and sends a plain user agent with no personal details.
 
-**Not yet tested against a live counting day.** The parser was written against the page layout ECI used in May 2026 (heading, round status, and a table of Candidate, Party, EVM Votes, Postal Votes, Total Votes, % of Votes), tested on a made-up page of that shape. ECI may also block requests from outside India; if the scrape run fails with a "BLOCKED" line, run the same command on your own computer during counting.
+**Status of the live scraper.** The parser was written against the page layout ECI used in May 2026 (heading, round status, and a table of Candidate, Party, EVM Votes, Postal Votes, Total Votes, % of Votes) and tested on a made-up page of that shape. A test run from GitHub's servers on 13 Dec 2026 against ECI's May 2026 Kerala pages was refused by ECI with "406 Not Acceptable", so ECI does not currently let this scraper read its pages from GitHub. The scraper does not try to get around that. Until it is resolved, new results can still be added once ECI publishes its statistical report for an election, or once the source dataset above is updated, by re-running `python -m scraper.import_history`.
 
 ## GitHub Pages
 

@@ -57,7 +57,7 @@ def get(url, retries=3):
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
-            if e.code in (401, 403):
+            if e.code in (401, 403, 406):
                 raise Blocked("%s answered %s for %s" % (urllib.parse.urlsplit(url).netloc, e.code, url))
             if attempt == retries - 1:
                 raise
