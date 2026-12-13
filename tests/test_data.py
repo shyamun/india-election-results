@@ -54,6 +54,25 @@ class Reference(unittest.TestCase):
         geo = json.load(open(os.path.join(ref, "india-map.json"), encoding="utf-8"))
         self.assertEqual({s["name"] for s in geo["states"]}, set(gov["states"]))
 
+    def test_map_history_matches_index(self):
+        ref = os.path.join(model.DATA_DIR, "reference")
+        hist = json.load(open(os.path.join(ref, "map-history.json"), encoding="utf-8"))
+        index = json.load(open(os.path.join(model.DATA_DIR, "index.json"), encoding="utf-8"))
+        for kind in ("lok_sabha", "assembly"):
+            self.assertEqual({e["id"] for e in hist[kind]}, {e["id"] for e in index["elections"] if e["type"] == kind},
+                             "map-history.json is out of date; run python -m scraper.build_index")
+        ls24 = next(e for e in hist["lok_sabha"] if e["id"] == "ls-2024")
+        self.assertEqual(ls24["states"]["Uttar Pradesh"][0], 80)
+        self.assertEqual(ls24["states"]["Uttar Pradesh"][1][0][:2], ["SP", 37])
+
+    def test_alliance_lists(self):
+        al = json.load(open(os.path.join(model.DATA_DIR, "reference", "alliances.json"), encoding="utf-8"))
+        years = [e["from"] for e in al["eras"]]
+        self.assertEqual(years, sorted(years))
+        for era in al["eras"]:
+            members = [p for ps in era["alliances"].values() for p in ps]
+            self.assertEqual(len(members), len(set(members)), "a party is in two alliances in %s" % era["label"])
+
 
 class Consistency(unittest.TestCase):
     def test_every_file(self):

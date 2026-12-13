@@ -17,7 +17,7 @@ const COLORS = {
   MNF: "#3949ab", ZPM: "#00897b", NPF: "#6a1b9a", AIMIM: "#136207", LJPRV: "#00838f", RLD: "#006400",
   TVK: "#8b1a1a", AINRC: "#b8860b",
   // Kerala fronts and the alliance view
-  UDF: "#1fa4e0", LDF: "#d62728", NDA: "#f28c28", OTH: "#9e9e9e", INDIA: "#1fa4e0", Neither: "#7b61ff",
+  UDF: "#1fa4e0", LDF: "#d62728", NDA: "#f28c28", OTH: "#9e9e9e", INDIA: "#1fa4e0", UPA: "#1fa4e0", Neither: "#7b61ff",
 };
 const palette = ["#7b61ff", "#00a3a3", "#c2185b", "#8d6e63", "#5e7d1a", "#ef6c00", "#455a64", "#ad1457"];
 function color(p) {
@@ -87,24 +87,101 @@ function card(e, href) {
     '<div class="meta">' + meta + "</div>" + chips(e.top) + "</a>";
 }
 
-// ---------- home: map of who governs each state ----------
-const homeState = { mode: "party" };
+// ---------- home: maps of India ----------
+// Where a state of today was part of another state in an earlier year, its area on the
+// map shows that state's result for those years.
+// "until" is the last election year in which the parent's result covered that area.
+const PARENT = {
+  Telangana: [["Andhra Pradesh"], 2014], "Andhra Pradesh": [["Madras"], 1953], Jharkhand: [["Bihar"], 2000],
+  Uttarakhand: [["Uttar Pradesh"], 2000], Chhattisgarh: [["Madhya Pradesh"], 2000], Haryana: [["Punjab"], 1966],
+  Ladakh: [["Jammu & Kashmir"], 2019], Meghalaya: [["Assam"], 1972], Mizoram: [["Assam"], 1972], Nagaland: [["Assam"], 1963],
+};
+const MAP_TYPES = { gov: "Who governs now", ls: "Lok Sabha seats", ae: "Assembly seats" };
+const ASSEMBLY_LIFE = 5; // years an assembly result stays on the map without a newer one
+const homeState = { type: "gov", by: "party", year: null };
+const loadHistory = () => getJSON("data/reference/map-history.json");
+const loadAlliances = () => getJSON("data/reference/alliances.json");
+
+// The alliance lists in force in a year, or null before the first one.
+function eraFor(al, year) {
+  let era = null;
+  for (const e of al.eras) if (e.from <= year) era = e;
+  return era;
+}
+function allianceOf(era, party) {
+  if (!era) return null;
+  for (const [name, members] of Object.entries(era.alliances)) if (members.includes(party)) return name;
+  return null;
+}
+function mergeParties(lists) {
+  const m = new Map();
+  for (const list of lists) for (const [p, n, vs] of list) {
+    const t = m.get(p) || [p, 0, vs];
+    t[1] += n;
+    m.set(p, t);
+  }
+  return [...m.values()].sort((a, b) => b[1] - a[1] || (b[2] || 0) - (a[2] || 0));
+}
+
+// What one area of the map shows for a year: { title, href, seats, parties, via } or null.
+function seatResult(hist, type, name, year) {
+  const own = [name].concat(FORMER[name] || []);
+  const [parent, until] = PARENT[name] || [[], 0];
+  const tries = [own, parent];
+  const allowed = (names, y) => names === own || y <= until;
+  if (type === "ls") {
+    const ls = hist.lok_sabha.filter((e) => e.year <= year).pop();
+    if (!ls) return null;
+    for (const names of tries) {
+      const found = allowed(names, ls.year) ? names.filter((n) => ls.states[n]) : [];
+      if (!found.length) continue;
+      return {
+        title: "Lok Sabha " + ls.year, year: ls.year, via: names === own && found.includes(name) ? null : found.join(" and "),
+        href: "#/e/" + enc(ls.id) + "?s=" + enc(found[0]),
+        seats: found.reduce((n, k) => n + ls.states[k][0], 0), parties: mergeParties(found.map((k) => ls.states[k][1])),
+      };
+    }
+    return null;
+  }
+  for (const names of tries) {
+    const hits = hist.assembly.filter((e) => names.includes(e.state) && allowed(names, e.year) && e.year <= year && year <= e.year + ASSEMBLY_LIFE);
+    if (!hits.length) continue;
+    const last = Math.max(...hits.map((e) => e.year));
+    const e = hits.filter((x) => x.year === last).sort((a, b) => b.seats - a.seats)[0];
+    return { title: e.state + " assembly " + e.year, year: e.year, via: e.state === name ? null : e.state, href: "#/e/" + enc(e.id), seats: e.seats, parties: e.parties };
+  }
+  return null;
+}
+// Seats by alliance, largest first, with "Neither" for parties outside them.
+function allianceTotals(era, parties) {
+  const m = new Map();
+  for (const [p, n] of parties) { const k = allianceOf(era, p) || "Neither"; m.set(k, (m.get(k) || 0) + n); }
+  return [...m.entries()].sort((a, b) => b[1] - a[1] || (a[0] === "Neither") - (b[0] === "Neither"));
+}
 
 async function viewHome() {
   setNav("results");
-  const [idx, gov, map] = await Promise.all([loadIndex(), loadGov(), loadMap()]);
+  const [idx, gov, map, hist, al] = await Promise.all([loadIndex(), loadGov(), loadMap(), loadHistory(), loadAlliances()]);
   const ls = idx.elections.filter((e) => e.type === "lok_sabha").sort((a, b) => b.year - a.year);
   const local = idx.elections.filter((e) => e.type === "local").sort((a, b) => b.year - a.year);
+  const govYear = +gov.as_of.slice(0, 4);
+  const minYear = Math.min(...hist.lok_sabha.map((e) => e.year));
+  const maxYear = Math.max(govYear, ...idx.elections.map((e) => e.year));
+  if (homeState.year == null) homeState.year = maxYear;
   const asOf = new Date(gov.as_of + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const firstEra = al.eras[0].from;
 
   $app.innerHTML =
-    "<h1>Who governs each state</h1>" +
-    '<p class="muted small">Each state is coloured by the party of its Chief Minister, as listed on ' + esc(asOf) + ". " +
-    "Grey union territories have no elected legislature. Tap a state for its elections.</p>" +
+    "<h1>India on the map</h1>" +
+    '<p class="muted small" id="maptext"></p>' +
+    '<div class="tabs" id="mtype">' + Object.entries(MAP_TYPES).map(([k, v]) => '<button data-t="' + k + '">' + v + "</button>").join("") + "</div>" +
     '<div class="tabs" id="mode"><button data-mode="party">By party</button><button data-mode="alliance">By alliance</button></div>' +
+    '<div class="slider" id="slider"><button id="yprev" aria-label="Year before">◀</button>' +
+    '<input type="range" id="year" min="' + minYear + '" max="' + maxYear + '" step="1" aria-label="Year">' +
+    '<button id="ynext" aria-label="Year after">▶</button><b id="ylabel"></b><button id="play">Play</button></div>' +
+    '<p class="small muted" id="yearnote"></p>' +
     '<div class="mapwrap"><div class="map" id="map"></div><div class="side"><div id="info" class="infobox"></div><div id="legend"></div></div></div>' +
-    '<p class="small muted">Source: <a href="' + esc(gov.source.url) + '">' + esc(gov.source.name) + "</a>. Map: " +
-    '<a href="' + esc(map.source.url) + '">' + esc(map.source.name) + "</a>, simplified. Party colours are this site's choice.</p>" +
+    '<p class="small muted" id="mapsrc"></p>' +
     "<h2>Lok Sabha general elections</h2>" +
     (ls[0] ? '<div class="grid">' + card(ls[0]) + "</div>" : "") +
     '<p class="years">Earlier: ' + ls.slice(1).map((e) => '<a href="#/e/' + enc(e.id) + '">' + e.year + "</a>").join(" · ") + "</p>" +
@@ -114,48 +191,124 @@ async function viewHome() {
     '<p class="more"><a href="#/all">Browse all ' + idx.elections.length + " elections</a></p>";
 
   document.getElementById("map").innerHTML =
-    '<svg viewBox="' + esc(map.viewBox) + '" role="img" aria-label="Map of India by governing party">' +
+    '<svg viewBox="' + esc(map.viewBox) + '" role="img" aria-label="Map of India">' +
     map.states.map((s) => '<path tabindex="0" data-name="' + esc(s.name) + '" d="' + s.d + '"><title>' + esc(s.name) + "</title></path>").join("") +
     "</svg>";
 
-  const keyOf = (name) => {
-    const g = gov.states[name];
-    if (!g || !g.party) return null;
-    return homeState.mode === "party" ? g.party : (g.alliance || "Neither");
-  };
+  const yearInput = document.getElementById("year");
+  let current = new Map(); // state name -> what it shows now
+  let timer = null;
+
+  // Work out every area's colour key and details for the current settings.
+  function compute() {
+    const { type, by, year } = homeState;
+    const era = eraFor(al, year);
+    const useAlliance = by === "alliance" && (type === "gov" || era);
+    current = new Map();
+    for (const s of map.states) {
+      if (type === "gov") {
+        const g = gov.states[s.name];
+        current.set(s.name, g && g.party ? { key: useAlliance ? g.alliance || "Neither" : g.party, gov: g } : { key: null, gov: g });
+        continue;
+      }
+      const r = seatResult(hist, type, s.name, year);
+      if (!r || !r.parties.length) { current.set(s.name, { key: null }); continue; }
+      const totals = useAlliance ? allianceTotals(era, r.parties) : null;
+      current.set(s.name, { key: useAlliance ? totals[0][0] : r.parties[0][0], r, totals });
+    }
+    return { era, useAlliance };
+  }
+
   function info(name) {
-    const g = gov.states[name];
-    document.getElementById("info").innerHTML = !name ? '<span class="muted small">Hover over or tap a state.</span>'
-      : "<b>" + esc(name) + "</b><br>" + (g && g.party
+    const box = document.getElementById("info");
+    if (!name) { box.innerHTML = '<span class="muted small">Hover over or tap a state.</span>'; return; }
+    const x = current.get(name) || {};
+    let html = "<b>" + esc(name) + "</b><br>";
+    if (homeState.type === "gov") {
+      const g = x.gov;
+      html += g && g.party
         ? '<span class="chip">' + dot(g.party) + esc(g.party) + "</span> " + (g.alliance ? '<span class="small muted">' + esc(g.alliance) + "</span>" : "") +
           '<div class="small">Chief Minister ' + esc(g.cm) + (g.since ? ", since " + esc(g.since) : "") + "</div>"
-        : '<div class="small muted">' + esc((g && g.note) || "No elected legislature.") + "</div>") +
-        '<div class="small"><a href="#/s/' + enc(name) + '">Elections in ' + esc(name) + " →</a></div>";
+        : '<div class="small muted">' + esc((g && g.note) || "No elected legislature.") + "</div>";
+    } else if (x.r) {
+      const r = x.r;
+      html += '<div class="small"><a href="' + r.href + '">' + esc(r.title) + "</a>" + (r.via && r.via !== name ? " · " + esc(r.via) + "'s result" : "") + ", " + r.seats + " seats</div>" +
+        (x.totals ? '<div class="chips">' + x.totals.map(([k, n]) => '<span class="chip">' + dot(k) + esc(k) + " " + n + "</span>").join("") + "</div>" : "") +
+        '<div class="chips">' + r.parties.slice(0, 6).map(([p, n]) => '<span class="chip">' + dot(p) + esc(p) + " " + n + "</span>").join("") +
+        (r.parties.length > 6 ? '<span class="chip">others ' + r.parties.slice(6).reduce((t, q) => t + q[1], 0) + "</span>" : "") + "</div>";
+    } else {
+      html += '<div class="small muted">' + (homeState.type === "ae" ? "No elected assembly in " + homeState.year + "." : "No Lok Sabha result for this area in " + homeState.year + ".") + "</div>";
+    }
+    box.innerHTML = html + '<div class="small"><a href="#/s/' + enc(name) + '">Elections in ' + esc(name) + " →</a></div>";
   }
+  let lastInfo = "";
+
   function paint() {
-    document.querySelectorAll("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === homeState.mode));
+    const { type, by, year } = homeState;
+    const { era, useAlliance } = compute();
+    document.querySelectorAll("#mtype button").forEach((b) => b.classList.toggle("on", b.dataset.t === type));
+    document.querySelectorAll("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === by));
+    const isGov = type === "gov";
+    yearInput.value = isGov ? maxYear : year;
+    ["year", "yprev", "ynext", "play"].forEach((k) => (document.getElementById(k).disabled = isGov));
+    document.getElementById("slider").classList.toggle("off", isGov);
+    document.getElementById("ylabel").textContent = isGov ? "Now" : String(year);
+    const lsNow = hist.lok_sabha.filter((e) => e.year <= year).pop();
+    document.getElementById("maptext").textContent = isGov
+      ? "Each state is coloured by the party of its Chief Minister, as listed on " + asOf + ". Grey union territories have no elected legislature. Tap a state for its elections."
+      : type === "ls"
+        ? "Each state is coloured by the " + (useAlliance ? "alliance" : "party") + " that won the most of its Lok Sabha seats in the general election in force in the chosen year. Tap a state for its elections."
+        : "Each state is coloured by the " + (useAlliance ? "alliance" : "party") + " that won the most seats in its assembly election in force in the chosen year. Grey means no elected assembly then. Tap a state for its elections.";
+    document.getElementById("yearnote").innerHTML = isGov
+      ? "The year slider works on the seat maps. Who governed each state in past years isn't in the data yet."
+      : (type === "ls" && lsNow ? "Showing the Lok Sabha elected in " + lsNow.year + ". " : "") +
+        (by === "alliance" && !era ? "There was no national alliance before " + firstEra + ", so this year is shown by party. " : "") +
+        (useAlliance ? "Alliances as at the " + esc(era.label) + ". " : "") +
+        "Borders are today's; a state that was part of another then shows that state's result.";
+    document.getElementById("mapsrc").innerHTML = isGov
+      ? 'Source: <a href="' + esc(gov.source.url) + '">' + esc(gov.source.name) + "</a>. "
+      : "Seats from the Election Commission of India's results, as in the rest of this site. " + (useAlliance ? esc(al.note) + " " : "");
+    document.getElementById("mapsrc").innerHTML += 'Map: <a href="' + esc(map.source.url) + '">' + esc(map.source.name) + "</a>, simplified. Party colours are this site's choice.";
     document.querySelectorAll("#map path").forEach((p) => {
-      const k = keyOf(p.dataset.name);
+      const k = (current.get(p.dataset.name) || {}).key;
       p.style.fill = k ? color(k) : NO_GOV;
     });
+    const none = isGov ? "No legislature" : type === "ae" ? "No assembly then" : "No result";
     const groups = {};
     for (const s of map.states) {
-      const k = keyOf(s.name) || "No legislature";
+      const k = (current.get(s.name) || {}).key || none;
       (groups[k] = groups[k] || []).push(s.name);
     }
-    const order = Object.keys(groups).sort((a, b) => (a === "No legislature") - (b === "No legislature") || groups[b].length - groups[a].length || a.localeCompare(b));
+    const order = Object.keys(groups).sort((a, b) => (a === none) - (b === none) || groups[b].length - groups[a].length || a.localeCompare(b));
     document.getElementById("legend").innerHTML = '<div class="legend">' + order.map((k) =>
-      '<div class="lg"><span class="chip">' + (k === "No legislature" ? '<i style="background:' + NO_GOV + '"></i>' : dot(k)) + esc(k) + " " + groups[k].length + "</span> " +
+      '<div class="lg"><span class="chip">' + (k === none ? '<i style="background:' + NO_GOV + '"></i>' : dot(k)) + esc(k) + " " + groups[k].length + "</span> " +
       '<span class="small">' + groups[k].sort().map((n) => '<a href="#/s/' + enc(n) + '">' + esc(n) + "</a>").join(", ") + "</span></div>").join("") + "</div>";
+    info(lastInfo);
   }
-  document.querySelectorAll("#mode button").forEach((b) => (b.onclick = () => { homeState.mode = b.dataset.mode; paint(); }));
+  const setYear = (y) => { homeState.year = Math.max(minYear, Math.min(maxYear, y)); paint(); };
+  const stop = () => { clearInterval(timer); timer = null; document.getElementById("play").textContent = "Play"; };
+  document.querySelectorAll("#mtype button").forEach((b) => (b.onclick = () => { stop(); homeState.type = b.dataset.t; paint(); }));
+  document.querySelectorAll("#mode button").forEach((b) => (b.onclick = () => { homeState.by = b.dataset.mode; paint(); }));
+  yearInput.addEventListener("input", () => { stop(); setYear(+yearInput.value); });
+  document.getElementById("yprev").onclick = () => { stop(); setYear(homeState.year - 1); };
+  document.getElementById("ynext").onclick = () => { stop(); setYear(homeState.year + 1); };
+  document.getElementById("play").onclick = () => {
+    if (timer) return stop();
+    if (homeState.year >= maxYear) setYear(minYear);
+    document.getElementById("play").textContent = "Pause";
+    timer = setInterval(() => {
+      if (!document.getElementById("play")) return clearInterval(timer);
+      if (homeState.year >= maxYear) return stop();
+      setYear(homeState.year + 1);
+    }, 700);
+  };
   document.querySelectorAll("#map path").forEach((p) => {
-    p.addEventListener("mouseenter", () => info(p.dataset.name));
-    p.addEventListener("focus", () => info(p.dataset.name));
+    const show = () => { lastInfo = p.dataset.name; info(lastInfo); };
+    p.addEventListener("mouseenter", show);
+    p.addEventListener("focus", show);
     p.addEventListener("click", () => { location.hash = "#/s/" + enc(p.dataset.name); });
     p.addEventListener("keydown", (e) => { if (e.key === "Enter") location.hash = "#/s/" + enc(p.dataset.name); });
   });
-  info("");
   paint();
 }
 
@@ -545,7 +698,9 @@ async function viewCompare(params) {
   const [idx, gov] = await Promise.all([loadIndex(), loadGov()]);
   const states = Object.keys(gov.states).sort();
   let st = params.get("s") || "";
-  let picks = (params.get("e") || "").split(",").filter(Boolean).slice(0, 3);
+  let picks = (params.get("e") || "").split(",").filter(Boolean).slice(0, 4);
+  // Alliances added in the parties table: [{ name, parties: [] }].
+  let cg = (params.get("g") || "").split(";").map((g, i) => ({ name: decodeURIComponent((params.get("n") || "").split(";")[i] || ""), parties: g.split(",").filter(Boolean) })).filter((g) => g.parties.length);
   if (!st && picks.length) {
     const first = idx.elections.find((e) => e.id === picks[0].split("@")[0]);
     st = picks[0].split("@")[1] || (first && first.state) || "";
@@ -555,35 +710,57 @@ async function viewCompare(params) {
   }
   $app.innerHTML =
     "<h1>Compare elections</h1>" +
-    '<p class="muted">Pick a state, then two or three of its elections: assembly, its seats in a Lok Sabha election, or local body polls.</p>' +
+    '<p class="muted">Pick a state, then two to four of its elections: assembly, its seats in a Lok Sabha election, or local body polls. The third and fourth are optional.</p>' +
     '<div class="controls"><select id="cs"><option value="">Pick a state…</option>' + states.map((s) => "<option" + (s === st ? " selected" : "") + ">" + esc(s) + "</option>").join("") + "</select>" +
-    [0, 1, 2].map((i) => '<select class="pick" data-i="' + i + '"></select>').join("") + "</div>" +
+    [0, 1, 2, 3].map((i) => '<select class="pick" data-i="' + i + '"></select>').join("") + "</div>" +
     '<div id="cmp"></div>';
-  const save = () => history.replaceState(null, "", "#/compare?s=" + enc(st) + (picks.length ? "&e=" + picks.map(enc).join(",") : ""));
+  const save = () => history.replaceState(null, "", "#/compare?s=" + enc(st) + (picks.filter(Boolean).length ? "&e=" + picks.filter(Boolean).map(enc).join(",") : "") +
+    (cg.length ? "&g=" + cg.map((g) => g.parties.map(enc).join(",")).join(";") + "&n=" + cg.map((g) => enc(enc(g.name))).join(";") : ""));
   function fillPicks() {
     const o = compareOptions(idx, st);
     document.querySelectorAll(".pick").forEach((sel) => {
       const i = +sel.dataset.i;
       sel.style.display = st ? "" : "none";
-      sel.innerHTML = '<option value="">' + (i < 2 ? "Pick election " + (i + 1) + "…" : "Optional third…") + "</option>" +
+      sel.innerHTML = '<option value="">' + (i < 2 ? "Pick election " + (i + 1) + "…" : i === 2 ? "Optional third…" : "Optional fourth…") + "</option>" +
         GROUPS.filter((g) => o.some((x) => x.group === g)).map((g) => '<optgroup label="' + g + '">' + o.filter((x) => x.group === g).map((x) =>
           '<option value="' + esc(x.key) + '"' + (picks[i] === x.key ? " selected" : "") + ">" + esc(x.label) + "</option>").join("") + "</optgroup>").join("");
     });
   }
   document.getElementById("cs").addEventListener("input", (e) => {
-    st = e.target.value; picks = defaultPicks(compareOptions(idx, st));
+    st = e.target.value; picks = defaultPicks(compareOptions(idx, st)); cg = [];
     save(); fillPicks(); draw();
   });
   document.querySelectorAll(".pick").forEach((sel) => sel.addEventListener("input", () => {
-    picks = [...document.querySelectorAll(".pick")].map((s) => s.value).filter(Boolean);
+    picks = [...document.querySelectorAll(".pick")].map((s) => s.value);
     save(); draw();
   }));
   fillPicks();
   save();
 
+  // "Add alliance" under the parties table: an alliance's row adds up its parties' seats and votes.
+  function drawGroupsUI(pickable) {
+    const used = new Set(cg.flatMap((g) => g.parties));
+    const avail = [...pickable.entries()].filter(([p]) => !used.has(p)).sort((a, b) => b[1] - a[1]).map(([p]) => p);
+    const el = document.getElementById("cgroups");
+    el.innerHTML = cg.map((g, i) =>
+      '<div class="group" style="border-color:' + GROUP_COLORS[i % GROUP_COLORS.length] + '">' +
+      '<input class="cgname" data-i="' + i + '" value="' + esc(g.name) + '" placeholder="Alliance name" maxlength="30">' +
+      '<div class="chips">' + g.parties.map((p) => '<span class="chip">' + dot(p) + esc(p) + ' <button class="x cgx" data-i="' + i + '" data-p="' + esc(p) + '" aria-label="Remove ' + esc(p) + '">×</button></span>').join("") + "</div>" +
+      '<select class="cgadd" data-i="' + i + '"><option value="">Add a party…</option>' + avail.map((p) => "<option>" + esc(p) + "</option>").join("") + "</select>" +
+      ' <button class="cgrm" data-i="' + i + '">Remove alliance</button></div>').join("") +
+      (cg.length < 3 ? '<button id="cgnew">Add alliance</button> <span class="small muted">Group parties under one name; the table adds up their seats and votes in each election.</span>' : "");
+    const redraw = () => { save(); draw(); };
+    el.querySelectorAll(".cgadd").forEach((s) => s.addEventListener("input", () => { if (s.value) { cg[+s.dataset.i].parties.push(s.value); redraw(); } }));
+    el.querySelectorAll(".cgx").forEach((b) => (b.onclick = () => { const g = cg[+b.dataset.i]; g.parties.splice(g.parties.indexOf(b.dataset.p), 1); redraw(); }));
+    el.querySelectorAll(".cgrm").forEach((b) => (b.onclick = () => { cg.splice(+b.dataset.i, 1); redraw(); }));
+    el.querySelectorAll(".cgname").forEach((inp) => inp.addEventListener("change", () => { cg[+inp.dataset.i].name = inp.value.trim(); redraw(); }));
+    const nb = document.getElementById("cgnew");
+    if (nb) nb.onclick = () => { cg.push({ name: "", parties: [] }); drawGroupsUI(pickable); };
+  }
+
   async function draw() {
     const box = document.getElementById("cmp");
-    const chosen = [...new Set(picks)];
+    const chosen = [...new Set(picks.filter(Boolean))];
     if (chosen.length < 2) { box.innerHTML = '<p class="muted">' + (st ? "Pick at least two elections." : "Pick a state to start.") + "</p>"; return; }
     box.innerHTML = '<p class="muted">Loading…</p>';
     const views = await Promise.all(chosen.map(loadView));
@@ -594,21 +771,50 @@ async function viewCompare(params) {
       "<tr><td>Seat split</td>" + views.map((v) => "<td>" + seatBar(v.kind === "local" ? v.fronts : v.parties, v.seats) + "</td>").join("") + "</tr>" +
       "</tbody></table></div>";
     // Party rows: every party that won a seat, or 3% of the vote, in any chosen election.
-    const keep = new Map();
+    const keep = new Set();
+    const pickable = new Map(); // party -> best vote share, for the add-an-alliance list
     for (const v of views) for (const p of v.parties) {
       const won = p.won + (p.leading || 0);
-      if (won || (p.vote_share || 0) >= 3) keep.set(p.party, Math.max(keep.get(p.party) || 0, won / v.seats, (p.vote_share || 0) / 100));
+      if (won || (p.vote_share || 0) >= 3) keep.add(p.party);
+      if (p.party !== "IND" && (won || (p.vote_share || 0) >= 0.5)) pickable.set(p.party, Math.max(pickable.get(p.party) || 0, won ? 100 + won : p.vote_share || 0));
     }
-    const plist = [...keep.keys()].sort((a, b) => keep.get(b) - keep.get(a));
+    const groups = cg.map((g) => ({ ...g, parties: g.parties.filter((p) => pickable.has(p)) })).filter((g) => g.parties.length);
+    const inGroup = new Set(groups.flatMap((g) => g.parties));
+    // One cell's figures: a party, or an alliance adding up its parties.
+    const figs = (v, members) => {
+      const ps = members.map((m) => v.parties.find((x) => x.party === m)).filter(Boolean);
+      if (!ps.length) return null;
+      const won = ps.reduce((n, p) => n + p.won + (p.leading || 0), 0);
+      const vs = ps.some((p) => p.vote_share != null) ? ps.reduce((n, p) => n + (p.vote_share || 0), 0) : null;
+      return { won, vs };
+    };
+    const rows = [...keep].filter((p) => !inGroup.has(p)).map((p) => ({ label: p, members: [p], col: color(p) }))
+      .concat(groups.map((g, i) => ({ label: g.name || "Alliance " + (i + 1), members: g.parties, col: GROUP_COLORS[i % GROUP_COLORS.length], group: true })));
+    // Order by seats in the first election from the left, then its vote share; rows absent there go last.
+    const rank = (r) => views.map((v) => { const f = figs(v, r.members); return f ? [f.won / v.seats, (f.vs || 0) / 100] : [-1, -1]; });
+    for (const r of rows) r.rank = rank(r);
+    rows.sort((x, y) => {
+      for (let i = 0; i < views.length; i++) {
+        const d = y.rank[i][0] - x.rank[i][0] || y.rank[i][1] - x.rank[i][1];
+        if (d) return d;
+      }
+      return x.label.localeCompare(y.label);
+    });
+    const cell = (v, members, sub) => {
+      const f = figs(v, members);
+      if (!f) return '<td class="n muted">–</td>';
+      return '<td class="n">' + (sub ? f.won : "<b>" + f.won + "</b>") + ' <span class="small muted">(' + (100 * f.won / v.seats).toFixed(1) + "%)</span>" +
+        (f.vs != null ? "<br>" + pct(f.vs) + ' <span class="small muted">votes</span>' : "") + "</td>";
+    };
     html += "<h2>Parties side by side</h2>" +
-      '<p class="small muted">Seats won, with their share of all seats, and vote share. Local body results have no vote share in the source.</p>' +
+      '<p class="small muted">Seats won, with their share of all seats, and vote share. Rows follow the seats in the first election from the left. Local body results have no vote share in the source.</p>' +
       '<div class="tablewrap"><table class="cmp"><thead>' + head("Party") + "</thead><tbody>" +
-      plist.map((party) => "<tr><td>" + swatch(color(party)) + "<b>" + esc(party) + "</b></td>" + views.map((v) => {
-        const p = v.parties.find((x) => x.party === party);
-        if (!p) return '<td class="n muted">–</td>';
-        const won = p.won + (p.leading || 0);
-        return '<td class="n">' + won + ' <span class="small muted">(' + (100 * won / v.seats).toFixed(1) + "%)</span>" + (p.vote_share != null ? "<br>" + pct(p.vote_share) + ' <span class="small muted">votes</span>' : "") + "</td>";
-      }).join("") + "</tr>").join("") + "</tbody></table></div>";
+      rows.map((r) => (r.group
+        ? '<tr class="alli"><td>' + swatch(r.col) + "<b>" + esc(r.label) + '</b><div class="small muted">alliance</div></td>' + views.map((v) => cell(v, r.members)).join("") + "</tr>" +
+          r.members.map((m) => '<tr class="sub"><td>' + dot(m) + esc(m) + "</td>" + views.map((v) => cell(v, [m], true)).join("") + "</tr>").join("")
+        : "<tr><td>" + swatch(r.col) + "<b>" + esc(r.label) + "</b></td>" + views.map((v) => cell(v, r.members)).join("") + "</tr>")).join("") +
+      "</tbody></table></div>" +
+      '<div class="addally" id="cgroups"></div>';
     const fronted = views.filter((v) => v.kind === "local");
     if (fronted.length) {
       html += '<h2>Fronts in local body polls</h2><div class="tablewrap"><table class="cmp"><thead><tr><th>Front</th>' + fronted.map((v) => "<th>" + esc(v.title) + "</th>").join("") + "</tr></thead><tbody>" +
@@ -638,6 +844,7 @@ async function viewCompare(params) {
         '<div class="tablewrap" id="sbs-' + type + '"></div>';
     }
     box.innerHTML = html;
+    drawGroupsUI(pickable);
     for (const { type, same, rows, changed } of seatLists) {
       const cb = document.getElementById("onlych-" + type);
       const paint = () => {
@@ -696,6 +903,8 @@ async function viewAlliance(params) {
       .sort((a, b) => b.year - a.year || (a.state || "").localeCompare(b.state || "")).map((e) =>
       '<option value="' + esc(e.id) + '"' + (e.id === id ? " selected" : "") + ">" + esc(e.title) + "</option>").join("") + "</optgroup>").join("") +
     '</select><select id="ast"></select></div>' +
+    '<div id="actual"></div>' +
+    '<h2>Form an alliance</h2><p class="small muted">Name an alliance and add its parties. You can form up to three.</p>' +
     '<div id="groups"></div><div id="ares"></div>';
   let el = await loadElection(id);
   const save = () => history.replaceState(null, "", "#/alliance?e=" + enc(id) + (st ? "&s=" + enc(st) : "") +
@@ -710,6 +919,24 @@ async function viewAlliance(params) {
   }
   const scopeSummary = () => (st ? el.by_state[st] : el.summary);
   const scopeCons = () => (st ? el.constituencies.filter((c) => c.state === st) : el.constituencies);
+
+  // The result as it really happened, before any alliance.
+  function drawActual() {
+    const s = scopeSummary();
+    const won = s.parties.filter((p) => p.won || p.leading);
+    const rest = s.parties.filter((p) => !(p.won || p.leading));
+    const restShare = rest.reduce((n, p) => n + (p.vote_share || 0), 0);
+    const where = st ? " in " + esc(st) : el.type === "lok_sabha" ? ", all of India" : "";
+    document.getElementById("actual").innerHTML =
+      "<h2>Result as voted" + where + "</h2>" +
+      '<p class="small muted">' + esc(el.title) + ": " + fmt(s.seats) + " seats" + (st ? "" : ", majority mark " + (Math.floor(s.seats / 2) + 1)) + '. <a href="#/e/' + enc(id) + (st ? "?s=" + enc(st) : "") + '">Full result</a></p>' +
+      seatBar(s.parties, s.seats) +
+      '<div class="tablewrap"><table><thead><tr><th>Party</th><th class="n">Seats won</th><th class="n">Share of seats</th><th class="n">Vote share</th></tr></thead><tbody>' +
+      won.map((p) => { const n = p.won + (p.leading || 0); return "<tr><td>" + swatch(color(p.party)) + "<b>" + esc(p.party) + '</b> <span class="small muted hide-sm">' + esc((el.parties || {})[p.party] && el.parties[p.party] !== p.party ? el.parties[p.party] : "") + '</span></td><td class="n">' + n +
+        '</td><td class="n">' + pct(100 * n / s.seats) + '</td><td class="n">' + pct(p.vote_share) + "</td></tr>"; }).join("") +
+      (rest.length ? '<tr class="sub"><td>' + rest.length + ' parties and candidates that won no seat</td><td class="n">0</td><td></td><td class="n">' + pct(restShare) + "</td></tr>" : "") +
+      "</tbody></table></div>";
+  }
 
   function drawGroups() {
     const s = scopeSummary();
@@ -751,27 +978,37 @@ async function viewAlliance(params) {
     const results = cons.map((c) => ({ c, ...projectSeat(c, groupOf) }));
     const s = scopeSummary();
     const groupShare = (g) => g.parties.reduce((n, p) => n + ((s.parties.find((x) => x.party === p) || {}).vote_share || 0), 0);
+    const shareOf = (p) => (s.parties.find((x) => x.party === p) || {}).vote_share;
     function table(list) {
       const m = new Map();
       for (const r of list) for (const side of ["before", "after"]) {
         if (!r[side]) continue;
         const k = label(r[side]);
-        const t = m.get(k) || { k, b: 0, a: 0, col: colorOf(r[side]) };
+        const t = m.get(k) || { k, g: r[side].g, b: 0, a: 0, col: colorOf(r[side]) };
         t[side === "before" ? "b" : "a"]++;
         m.set(k, t);
       }
+      for (const g of active) if (!m.has(gname(g.i))) m.set(gname(g.i), { k: gname(g.i), g: g.i, b: 0, a: 0, col: GROUP_COLORS[g.i] });
       const rows = [...m.values()].sort((x, y) => y.a - x.a || y.b - x.b);
-      return '<div class="tablewrap"><table><thead><tr><th>Party or alliance</th><th class="n">Seats as voted</th><th class="n">With the alliance</th><th class="n">Change</th></tr></thead><tbody>' +
-        rows.map((r) => "<tr><td>" + swatch(r.col) + "<b>" + esc(r.k) + '</b></td><td class="n">' + r.b + '</td><td class="n">' + r.a +
-          '</td><td class="n">' + (r.a > r.b ? "+" : "") + (r.a - r.b || "") + "</td></tr>").join("") +
-        '<tr><td class="muted">Total</td><td class="n muted">' + list.length + '</td><td class="n muted">' + list.length + "</td><td></td></tr></tbody></table></div>";
+      const won = (p) => list.filter((r) => r.before && r.before.label === p).length;
+      return '<div class="tablewrap"><table><thead><tr><th>Party or alliance</th><th class="n">Vote share</th><th class="n">Seats as voted</th><th class="n">With the alliance</th><th class="n">Change</th></tr></thead><tbody>' +
+        rows.map((r) => {
+          const g = r.g != null ? active.find((x) => x.i === r.g) : null;
+          let html = "<tr" + (g ? ' class="alli"' : "") + "><td>" + swatch(r.col) + "<b>" + esc(r.k) + "</b>" + (g ? ' <span class="small muted">alliance</span>' : "") + "</td>" +
+            '<td class="n">' + pct(g ? groupShare(g) : shareOf(r.k)) + '</td><td class="n">' + r.b + '</td><td class="n"><b>' + r.a +
+            '</b></td><td class="n">' + (r.a > r.b ? "+" : "") + (r.a - r.b || "") + "</td></tr>";
+          if (g) html += g.parties.map((p) => '<tr class="sub"><td>' + dot(p) + esc(p) + '</td><td class="n">' + pct(shareOf(p)) + '</td><td class="n">' + won(p) +
+            '</td><td class="n">–</td><td></td></tr>').join("");
+          return html;
+        }).join("") +
+        '<tr><td class="muted">Total</td><td></td><td class="n muted">' + list.length + '</td><td class="n muted">' + list.length + "</td><td></td></tr></tbody></table></div>";
     }
     const flipped = results.filter((r) => r.flipped);
     const majority = Math.floor(cons.length / 2) + 1;
-    let html = "<h2>Result" + (st ? " in " + esc(st) : el.type === "lok_sabha" ? ", all of India" : "") + "</h2>" +
+    let html = "<h2>With the alliance" + (st ? " in " + esc(st) : el.type === "lok_sabha" ? ", all of India" : "") + "</h2>" +
       '<p class="small">' + active.map((g) => "<b>" + esc(gname(g.i)) + "</b> (" + g.parties.map(esc).join(" + ") + ") had " + groupShare(g).toFixed(2) + "% of the vote together").join("; ") +
       ". " + flipped.length + " of " + cons.length + " seats change hands. " + (st ? "" : "Majority mark: " + majority + ".") + "</p>" +
-      '<p class="small muted">"Seats as voted" counts each alliance\'s parties together, so the change shows only what adding votes does.</p>' +
+      '<p class="small muted">"Seats as voted" is what each party really won; an alliance\'s figure adds up its parties, listed under it. "With the alliance" is the projection, so the change shows only what adding votes does.</p>' +
       table(results);
     if (el.type === "lok_sabha" && !st) {
       const byState = new Map();
@@ -804,14 +1041,15 @@ async function viewAlliance(params) {
 
   document.getElementById("ae").addEventListener("input", async (e) => {
     id = e.target.value; el = await loadElection(id); groups = [[]]; names = [];
-    fillScope(); save(); drawGroups(); drawResult();
+    fillScope(); save(); drawActual(); drawGroups(); drawResult();
   });
   document.getElementById("ast").addEventListener("input", (e) => {
-    st = e.target.value; save(); drawGroups(); drawResult();
+    st = e.target.value; save(); drawActual(); drawGroups(); drawResult();
   });
   fillScope();
   groups = groups.map((g) => g.filter((p) => el.summary.parties.some((x) => x.party === p)));
   if (!groups.some((g) => g.length)) groups = [[]];
+  drawActual();
   drawGroups();
   drawResult();
 }
@@ -838,14 +1076,39 @@ async function viewAbout() {
     'They come from the Kerala State Election Commission\'s results portal, as collected in <a href="https://github.com/Farzzn/ElectionDataScapping">Farzzn/ElectionDataScapping</a> ' +
     'and archived with checksums in <a href="https://github.com/in-rolls/local_elections_kerala">in-rolls/local_elections_kerala</a> (MIT licence). They list each ward\'s winner, so they show seats but not vote share. ' +
     "Other states' local polls are run by each State Election Commission on its own site and in its own format, and are not added yet.</p>" +
-    '<p><b>The map</b> colours each state by the party of its Chief Minister, from <a href="' + esc(gov.source.url) + '">' + esc(gov.source.name) + "</a>. " +
-    'The alliance colours use the NDA and INDIA groupings on the same list. Boundaries are from <a href="' + esc(map.source.url) + '">' + esc(map.source.name) + "</a>, simplified for the web.</p>" +
+    '<p><b>The maps.</b> "Who governs now" colours each state by the party of its Chief Minister, from <a href="' + esc(gov.source.url) + '">' + esc(gov.source.name) + "</a>, with the NDA and INDIA groupings on the same list. " +
+    "Who governed in past years isn't in the data yet, so the year slider works on the seat maps. Those colour each state by the party, or alliance, that won the most of its seats: in the Lok Sabha elected in or before the chosen year, and in its latest assembly election up to five years before it. " +
+    "Borders are today's; where a state was part of another, such as Telangana of Andhra Pradesh before 2014, its area shows that state's result. " +
+    "Alliance colours from 1998 use a list of the main national alliances at each general election (NDA, UPA, INDIA) written for this site. It is approximate: tie-ups differed by state, and parties switched between elections. " +
+    'Boundaries are from <a href="' + esc(map.source.url) + '">' + esc(map.source.name) + "</a>, simplified for the web.</p>" +
     "<p><b>Vote share</b> is each party's votes over valid votes as ECI defines them, which leaves out NOTA. Newspapers often include NOTA in the base, so their figures run slightly lower.</p>" +
-    "<p><b>Alliance addition</b> adds up the votes parties really got in each seat. It shows what simple arithmetic gives, not what a real alliance would have won.</p>" +
+    "<p><b>Alliance addition</b> adds up the votes parties really got in each seat. It shows what simple arithmetic gives, not what a real alliance would have won. An alliance added in Compare only adds up seats and votes its parties really won.</p>" +
     "<p><b>Counting-day figures</b> are what Returning Officers enter while counting. ECI's final figures come later in Form-20 and its statistical report.</p>" +
     "<p><b>Not covered yet:</b> local body elections outside Kerala, and seven assembly elections whose ECI reports are scanned images: Arunachal Pradesh 2014, Bihar 2005, Gujarat 2007 and 2012, Haryana 2005, Himachal Pradesh 2007 and Jharkhand 2005.</p>" +
     '<p class="small muted">Data last rebuilt ' + esc(idx.generated.replace("T", " ").replace("Z", " UTC")) + ".</p>";
 }
+
+// ---------- light and dark theme ----------
+function setupTheme() {
+  const btn = document.getElementById("theme");
+  if (!btn) return;
+  const dark = () => {
+    const t = document.documentElement.dataset.theme;
+    return t ? t === "dark" : window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
+  };
+  const label = () => {
+    btn.textContent = dark() ? "☀ Light" : "☾ Dark";
+    btn.title = dark() ? "Switch to the light theme" : "Switch to the dark theme";
+  };
+  btn.onclick = () => {
+    const t = dark() ? "light" : "dark";
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem("theme", t); } catch (e) { /* private mode: the choice lasts for this visit */ }
+    label();
+  };
+  label();
+}
+setupTheme();
 
 // ---------- router ----------
 async function route() {

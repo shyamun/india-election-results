@@ -11,14 +11,36 @@ import sys
 from . import model
 
 
+def _won(parties):
+    """Parties that won (or lead in) at least one seat, as [party, seats, vote share]."""
+    out = []
+    for p in parties:
+        n = (p.get("won") or 0) + (p.get("leading") or 0)
+        if n:
+            vs = p.get("vote_share")
+            out.append([p["party"], n, None if vs is None else round(vs, 2)])
+    out.sort(key=lambda x: (-x[1], -(x[2] or 0)))
+    return out
+
+
 def main():
     rows = []
+    history = {"lok_sabha": [], "assembly": []}
     for path in sorted(glob.glob(os.path.join(model.ELECTIONS_DIR, "*.json"))):
         with open(path, encoding="utf-8") as f:
             el = json.load(f)
         s = el["summary"]
         local = el["type"] == "local"
         top = s["fronts"] if local else s["parties"]
+        if el["type"] == "lok_sabha":
+            history["lok_sabha"].append({
+                "id": el["id"], "year": el["year"],
+                "states": {st: [v["seats"], _won(v["parties"])] for st, v in sorted(el["by_state"].items())},
+            })
+        elif el["type"] == "assembly":
+            history["assembly"].append({
+                "id": el["id"], "year": el["year"], "state": el["state"], "seats": s["seats"], "parties": _won(s["parties"]),
+            })
         rows.append({
             "id": el["id"],
             "type": el["type"],
@@ -50,6 +72,12 @@ def main():
     with open(os.path.join(model.DATA_DIR, "index.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     print("index.json: %d elections" % len(rows))
+    # Seat counts by state for the year slider on the front-page maps.
+    for k in history:
+        history[k].sort(key=lambda r: (r["year"], r.get("state") or "", r["id"]))
+    with open(os.path.join(model.DATA_DIR, "reference", "map-history.json"), "w", encoding="utf-8") as f:
+        json.dump(history, f, ensure_ascii=False, separators=(",", ":"))
+    print("map-history.json: %d Lok Sabha, %d assembly" % (len(history["lok_sabha"]), len(history["assembly"])))
     return 0
 
 

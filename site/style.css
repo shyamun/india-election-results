@@ -3,9 +3,12 @@
   --accent: #1f5fa8; --accent-soft: #e8f0fa; --good: #1d7a46; --warn: #a76200;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 15px;
 }
+/* Dark colours: used when the theme button picks dark, or when the device is set to dark and the button hasn't picked light. */
+:root[data-theme=dark] { --bg: #141414; --surface: #1d1d1d; --text: #ecebe8; --muted: #a09e99; --line: #333;
+  --accent: #7fb0ea; --accent-soft: #1f2a38; --good: #5cc48a; --warn: #e0a548; --mark: #6b5a14; --on-accent: #0f2238; color-scheme: dark; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #141414; --surface: #1d1d1d; --text: #ecebe8; --muted: #a09e99; --line: #333;
-    --accent: #7fb0ea; --accent-soft: #1f2a38; --good: #5cc48a; --warn: #e0a548; }
+  :root:not([data-theme=light]) { --bg: #141414; --surface: #1d1d1d; --text: #ecebe8; --muted: #a09e99; --line: #333;
+    --accent: #7fb0ea; --accent-soft: #1f2a38; --good: #5cc48a; --warn: #e0a548; --mark: #6b5a14; --on-accent: #0f2238; color-scheme: dark; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; }
@@ -17,12 +20,13 @@ header .wrap { display: flex; align-items: center; gap: 20px; height: 54px; flex
 .brand { font-weight: 700; font-size: 17px; color: var(--text); }
 nav { display: flex; gap: 4px; }
 nav.main a { color: var(--text); padding: 6px 12px; border-radius: 8px; font-weight: 500; }
-nav.main a.on { background: var(--accent); color: #fff; }
+nav.main a.on { background: var(--accent); color: var(--on-accent, #fff); }
 nav.main a:hover { text-decoration: none; background: var(--accent-soft); }
 nav.main a.on:hover { background: var(--accent); }
 nav.minor { margin-left: auto; gap: 14px; font-size: 14px; }
 nav.minor a { color: var(--muted); }
 nav.minor a.on { color: var(--text); font-weight: 600; }
+#theme { padding: 4px 9px; font-size: 14px; line-height: 1.2; }
 @media (max-width: 720px) {
   header .wrap { height: auto; padding-top: 8px; padding-bottom: 8px; gap: 8px; }
   nav.main { order: 3; width: 100%; overflow-x: auto; }
@@ -64,11 +68,10 @@ tr.won td:first-child { font-weight: 600; }
 .seatbar span { display: block; height: 100%; }
 .tablewrap { overflow-x: auto; }
 .tabs { display: flex; gap: 6px; margin: 16px 0 6px; flex-wrap: wrap; }
-.tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.tabs button.on { background: var(--accent); color: var(--on-accent, #fff); border-color: var(--accent); }
 .note { background: var(--accent-soft); padding: 8px 12px; border-radius: 8px; font-size: 14px; margin: 10px 0; }
 .more { margin: 12px 0; text-align: center; }
-mark { background: #ffe58a; color: inherit; border-radius: 2px; }
-@media (prefers-color-scheme: dark) { mark { background: #6b5a14; } }
+mark { background: var(--mark, #ffe58a); color: inherit; border-radius: 2px; }
 @media (max-width: 640px) { .hide-sm { display: none; } th, td { padding: 6px 7px; } }
 
 .mapwrap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr); gap: 18px; align-items: start; }
@@ -91,3 +94,12 @@ table.cmp .seatbar { margin: 2px 0; }
 .group .chips { margin-bottom: 8px; }
 .group select { max-width: 100%; }
 .chip button.x { border: 0; background: none; padding: 0 0 0 4px; font-size: 14px; line-height: 1; color: var(--muted); }
+.slider { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; }
+.slider input[type=range] { flex: 1 1 260px; accent-color: var(--accent); }
+.slider b { font-size: 20px; min-width: 52px; font-variant-numeric: tabular-nums; }
+.slider button { padding: 4px 10px; }
+.slider.off { opacity: .5; }
+tr.sub td { font-size: 13px; color: var(--muted); padding-top: 3px; padding-bottom: 3px; }
+tr.sub td:first-child { padding-left: 30px; }
+tr.alli td { background: var(--accent-soft); }
+.addally { margin: 10px 0; }
