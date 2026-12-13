@@ -17,6 +17,8 @@ def main():
         with open(path, encoding="utf-8") as f:
             el = json.load(f)
         s = el["summary"]
+        local = el["type"] == "local"
+        top = s["fronts"] if local else s["parties"]
         rows.append({
             "id": el["id"],
             "type": el["type"],
@@ -27,9 +29,11 @@ def main():
             "updated": el.get("updated"),
             "seats": s["seats"],
             "turnout": s.get("turnout"),
-            "candidates": sum(1 for c in el["constituencies"] for k in c["candidates"] if k[1] != model.NOTA),
+            "candidates": None if local else sum(
+                1 for c in el["constituencies"] for k in c["candidates"] if k[1] != model.NOTA),
+            "bodies": s.get("bodies"),
             "top": [{k: p.get(k) for k in ("party", "won", "leading", "vote_share") if p.get(k) is not None}
-                    for p in s["parties"][:4]],
+                    for p in top[:4]],
             "note": (el.get("source") or {}).get("note"),
             "bytes": os.path.getsize(path),
         })

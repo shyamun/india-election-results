@@ -4,25 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>India Election Results</title>
-<meta name="description" content="Constituency-level results and vote share for India's Lok Sabha and state assembly elections, searchable by state, year, seat and candidate.">
+<meta name="description" content="Who governs each Indian state, and constituency-level results and vote share for Lok Sabha, assembly and Kerala local body elections, with comparisons and alliance what-ifs.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <div class="wrap">
     <a href="#/" class="brand">India Election Results</a>
-    <nav>
-      <a href="#/" data-nav="list">Elections</a>
+    <nav class="main">
+      <a href="#/" data-nav="results">Election Results</a>
+      <a href="#/compare" data-nav="compare">Compare</a>
+      <a href="#/alliance" data-nav="alliance">Alliance addition</a>
+    </nav>
+    <nav class="minor">
       <a href="#/upcoming" data-nav="upcoming">Upcoming</a>
-      <a href="#/about" data-nav="about">About the data</a>
+      <a href="#/about" data-nav="about">About</a>
     </nav>
   </div>
 </header>
 <main class="wrap" id="app"><p class="muted">Loading…</p></main>
 <footer class="wrap muted">
-  Results from the Election Commission of India. Past results via the open dataset
+  Results from the Election Commission of India, via the open dataset
   <a href="https://github.com/sameerumralkar/india-lok-sabha-results">sameerumralkar/india-lok-sabha-results</a>.
-  Vote share is over valid votes, which leaves out NOTA.
+  Kerala local body results from the Kerala State Election Commission, via
+  <a href="https://github.com/Farzzn/ElectionDataScapping">Farzzn/ElectionDataScapping</a>.
+  Map boundaries from <a href="https://github.com/datta07/INDIAN-SHAPEFILES">datta07/INDIAN-SHAPEFILES</a>.
+  Vote share is over valid votes, which leaves out NOTA. <a href="#/about">More about the data</a>.
 </footer>
 <script src="app.js"></script>
 </body>

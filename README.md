@@ -1,6 +1,6 @@
 # India election results
 
-Constituency-level results for India's Lok Sabha and state assembly elections: every seat, every candidate, votes and vote share, overall and per constituency, with a searchable results page and a scraper that collects new results on counting day.
+Constituency-level results for India's Lok Sabha and state assembly elections, and Kerala's local body elections: every seat, every candidate, votes and vote share, overall and per constituency. The results page opens on a map of who governs each state, and has tabs to compare elections and to try alliance what-ifs. A scraper collects new results on counting day.
 
 **Results page:** https://shyamun.github.io/india-election-results/ (once GitHub Pages is switched on, see below)
 
@@ -10,18 +10,26 @@ Constituency-level results for India's Lok Sabha and state assembly elections: e
 |---|---|---|
 | Lok Sabha | 18 general elections, 543 seats in 2024 | 1951 to 2024 |
 | State and UT assemblies | 414 elections in 43 states and former states | 1951 to May 2026 |
-| Local bodies (panchayats, municipalities) | none yet | — |
+| Local bodies (panchayats, municipalities, corporations) | Kerala only: 3 elections, 1,195 bodies, about 23,500 wards each | 2015, 2020, 2025 |
 
 About 620,000 candidate results in all. Seven assembly elections are missing because ECI's own reports for them are scanned images: Arunachal Pradesh 2014, Bihar 2005, Gujarat 2007 and 2012, Haryana 2005, Himachal Pradesh 2007 and Jharkhand 2005. In 29 older elections ECI's report leaves out a few seats; each of those elections carries a note on the page.
 
 ## The results page
 
-`site/` is a plain HTML and JavaScript page with no build step. It lets you:
+`site/` is a plain HTML and JavaScript page with no build step. It has three tabs.
 
-- find any election by state, year or type,
-- see each party's seats won (and leading, on counting day), seats contested, votes and vote share, for India as a whole or one state in a Lok Sabha election,
-- search seats, candidates and parties inside an election,
-- open a seat to see every candidate's votes and share, the margin and turnout, and that seat's results in earlier elections.
+**Election Results** opens on a map of India with each state coloured by the party of its Chief Minister (or by NDA, INDIA or neither). Tap a state to see its assembly elections, its seats in every Lok Sabha election and its local body elections. From there you can:
+
+- see each party's seats won (and leading, on counting day), seats contested, votes and vote share;
+- for a Lok Sabha election, see the all-India result, a state-by-state table, or one state on its own;
+- search seats, candidates and parties inside an election, and open a seat for every candidate's votes and share, the margin, turnout and that seat's earlier results;
+- for Kerala local bodies, see wards won by front and party, which front holds each corporation, municipality and panchayat, and each ward's winner.
+
+**Compare** puts two or three elections of one state side by side: assembly elections, that state's seats in Lok Sabha elections, and local body elections. It shows seats and vote share for each party, and for two elections of the same kind it lists the seats that changed party.
+
+**Alliance addition** picks a Lok Sabha or assembly election, groups two or more parties into up to three alliances, adds their votes seat by seat and shows the new seat count, the change state by state (for Lok Sabha) and the seats that change hands. It is a simple vote-addition projection, not a prediction: real alliances don't transfer every vote.
+
+**Map colours** come from `site/data/reference/governments.json`, which records each state's Chief Minister, party and alliance as listed on Wikipedia's "List of current Indian chief ministers" (copy read 7 Dec 2026, which says "as of 3 November 2026"). Update that file when a government changes. Union territories without a legislature are grey.
 
 To view it on your own computer:
 
@@ -34,6 +42,9 @@ python -m http.server -d site 8000
 
 - **Past results** are the Election Commission of India's statistical reports, as restructured by the open dataset [sameerumralkar/india-lok-sabha-results](https://github.com/sameerumralkar/india-lok-sabha-results) (MIT licence), pinned to one commit. Each constituency there links the ECI report it came from. `python -m scraper.import_history` rebuilds `site/data` from it.
 - **New results** are read from ECI's counting-day pages at [results.eci.gov.in](https://results.eci.gov.in/) by `scraper/eci_live.py`. These are the figures Returning Officers enter while counting; ECI's final figures come later in Form-20 and its statistical report.
+- **Kerala local body results** are the Kerala State Election Commission's, as collected in [Farzzn/ElectionDataScapping](https://github.com/Farzzn/ElectionDataScapping) and archived with checksums in [in-rolls/local_elections_kerala](https://github.com/in-rolls/local_elections_kerala) (MIT licence). They list each ward's winner only, so they give seats but not vote share. The Farzzn repository states no licence of its own. `python -m scraper.import_local_kerala` rebuilds them. See [docs/local-elections.md](docs/local-elections.md) for what is and isn't covered.
+- **Map boundaries** are from [datta07/INDIAN-SHAPEFILES](https://github.com/datta07/INDIAN-SHAPEFILES) (MIT licence), simplified by `python -m scraper.build_map`.
+- **Who governs each state** is from Wikipedia's [List of current Indian chief ministers](https://en.wikipedia.org/wiki/List_of_current_Indian_chief_ministers) (CC BY-SA 4.0), as described above.
 - **Upcoming polls** (`site/data/upcoming.json`) are a hand-made list compiled on 13 Dec 2026 from Wikipedia and news reports, not ECI announcements.
 
 ECI remains the authoritative source for every figure here.
@@ -56,7 +67,7 @@ Each election is one file, `site/data/elections/<id>.json`, with ids like `ls-20
 }
 ```
 
-Lok Sabha files also have `by_state`, the same summary for each state. Local body elections will use `"type": "local"`; see [docs/local-elections.md](docs/local-elections.md).
+Lok Sabha files also have `by_state`, the same summary for each state. Local body elections use `"type": "local"` and a list of `bodies` with their wards; see [docs/local-elections.md](docs/local-elections.md).
 
 ## Collecting new results by itself
 
@@ -85,15 +96,15 @@ The page is published by `.github/workflows/pages.yml`. GitHub Pages has to be s
 python -m unittest discover -s tests -t .
 ```
 
-They check the live-page parser and known results (Lok Sabha 2024 BJP 240 and INC 99, 2014 BJP 282, Uttar Pradesh 2017 BJP 312, Delhi 2025 BJP 48 and AAP 22), and that every election file adds up.
+They check the live-page parser, known results (Lok Sabha 2024 BJP 240 and INC 99, 2014 BJP 282, Uttar Pradesh 2017 BJP 312, Delhi 2025 BJP 48 and AAP 22, Thiruvananthapuram corporation 2025 NDA 50), that the map and the governments list name the same states, and that every election file adds up.
 
 ## Not done yet
 
-- Local body elections, state by state (no states covered yet).
+- Local body elections outside Kerala, and vote share for Kerala's local polls (the source has winners only).
 - By-elections between general elections.
 - The seven assembly elections with scanned ECI reports (need OCR).
 - Legislative councils, Rajya Sabha, President and Vice President.
 
 ## Licence
 
-Code: MIT, see `LICENSE`. The election results are ECI's published figures; past results reached this repo through [sameerumralkar/india-lok-sabha-results](https://github.com/sameerumralkar/india-lok-sabha-results) (MIT).
+Code: MIT, see `LICENSE`. The election results are ECI's published figures; past results reached this repo through [sameerumralkar/india-lok-sabha-results](https://github.com/sameerumralkar/india-lok-sabha-results) (MIT). Kerala local results are the Kerala State Election Commission's. Map boundaries: datta07/INDIAN-SHAPEFILES (MIT). Chief Minister list: Wikipedia (CC BY-SA 4.0).

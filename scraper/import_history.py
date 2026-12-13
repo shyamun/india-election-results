@@ -145,6 +145,14 @@ def party_names_ls(path):
     return names
 
 
+def fix_party_names(names):
+    """Correct known slips in the source's party-name tables."""
+    # A few elections label CPM, the code for CPI(M), with the name of CPI(ML) Red Star.
+    if "leninist" in names.get("CPM", "").lower():
+        names["CPM"] = "Communist Party of India (Marxist)"
+    return names
+
+
 def party_names_ae(db_gz):
     names = {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -181,7 +189,7 @@ def main(argv=None):
             ls, miss = build(csv.DictReader(fc), csv.DictReader(fk), "lok_sabha", "pc_no", "pc_name")
         names = party_names_ls(os.path.join(data, "parties.csv"))
         for eid, el in ls.items():
-            el["parties"] = names.get(eid, {})
+            el["parties"] = fix_party_names(names.get(eid, {}))
             el["source"] = _source()
             written += model.write_election(model.finish(el))
         print("Lok Sabha: %d elections, %d candidate rows without a seat" % (len(ls), miss))
@@ -199,7 +207,7 @@ def main(argv=None):
             note = None
             if status != "OK":
                 note = "ECI's own report is incomplete for this election: %s seat(s) missing, %s seat(s) whose votes don't add up." % (missing or 0, mismatched or 0)
-            el["parties"] = names.get(eid, {})
+            el["parties"] = fix_party_names(names.get(eid, {}))
             el["source"] = _source(note)
             written += model.write_election(model.finish(el))
         print("Assemblies: %d elections, %d skipped with no data, %d candidate rows without a seat" % (len(ae) - len(skipped), len(skipped), miss))

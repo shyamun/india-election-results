@@ -38,6 +38,23 @@ class KnownResults(unittest.TestCase):
         self.assertEqual(seats(el, "AAP"), 22)
 
 
+class KnownLocalResults(unittest.TestCase):
+    def test_kerala_2025_corporations(self):
+        el = load("local-kerala-2025")
+        corp = {b["name"]: b for b in el["bodies"] if b["kind"] == "Corporation"}
+        self.assertEqual(len(corp), 6)
+        self.assertEqual(corp["Thiruvananthapuram"]["fronts"]["NDA"], 50)
+        self.assertEqual(corp["Kochi"]["majority"], "UDF")
+
+
+class Reference(unittest.TestCase):
+    def test_map_and_governments_match(self):
+        ref = os.path.join(model.DATA_DIR, "reference")
+        gov = json.load(open(os.path.join(ref, "governments.json"), encoding="utf-8"))
+        geo = json.load(open(os.path.join(ref, "india-map.json"), encoding="utf-8"))
+        self.assertEqual({s["name"] for s in geo["states"]}, set(gov["states"]))
+
+
 class Consistency(unittest.TestCase):
     def test_every_file(self):
         index = json.load(open(os.path.join(model.DATA_DIR, "index.json"), encoding="utf-8"))
@@ -49,9 +66,12 @@ class Consistency(unittest.TestCase):
                 el = json.load(f)
             with self.subTest(el["id"]):
                 self.assertIn(el["type"], ("lok_sabha", "assembly", "local"))
-                self.assertTrue(el["constituencies"])
                 won = sum(p["won"] for p in el["summary"]["parties"])
                 self.assertLessEqual(won, el["summary"]["seats"])
+                if el["type"] == "local":
+                    self.assertEqual(won, sum(len(b["wards"]) for b in el["bodies"]))
+                    continue
+                self.assertTrue(el["constituencies"])
                 share = sum(p["vote_share"] or 0 for p in el["summary"]["parties"])
                 self.assertAlmostEqual(share, 100, delta=0.5)
 
