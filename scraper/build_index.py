@@ -78,6 +78,8 @@ def main():
     with open(os.path.join(model.DATA_DIR, "reference", "map-history.json"), "w", encoding="utf-8") as f:
         json.dump(history, f, ensure_ascii=False, separators=(",", ":"))
     print("map-history.json: %d Lok Sabha, %d assembly" % (len(history["lok_sabha"]), len(history["assembly"])))
+    from .build_seat_maps import write_results
+    write_results()
     return 0
 
 

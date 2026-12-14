@@ -101,6 +101,10 @@ const ASSEMBLY_LIFE = 5; // years an assembly result stays on the map without a 
 const homeState = { type: "gov", by: "party", year: null };
 const loadHistory = () => getJSON("data/reference/map-history.json");
 const loadAlliances = () => getJSON("data/reference/alliances.json");
+// Constituency borders (pc = Lok Sabha, ac = assembly) and who won each one.
+const loadSeatShapes = (kind) => getJSON("data/reference/" + kind + "-map.json");
+const loadSeatResults = () => getJSON("data/reference/seat-results.json");
+const UNMATCHED = "#b9b4aa";
 
 // The alliance lists in force in a year, or null before the first one.
 function eraFor(al, year) {
@@ -136,7 +140,7 @@ function seatResult(hist, type, name, year) {
       const found = allowed(names, ls.year) ? names.filter((n) => ls.states[n]) : [];
       if (!found.length) continue;
       return {
-        title: "Lok Sabha " + ls.year, year: ls.year, via: names === own && found.includes(name) ? null : found.join(" and "),
+        id: ls.id, title: "Lok Sabha " + ls.year, year: ls.year, via: names === own && found.includes(name) ? null : found.join(" and "),
         href: "#/e/" + enc(ls.id) + "?s=" + enc(found[0]),
         seats: found.reduce((n, k) => n + ls.states[k][0], 0), parties: mergeParties(found.map((k) => ls.states[k][1])),
       };
@@ -148,7 +152,7 @@ function seatResult(hist, type, name, year) {
     if (!hits.length) continue;
     const last = Math.max(...hits.map((e) => e.year));
     const e = hits.filter((x) => x.year === last).sort((a, b) => b.seats - a.seats)[0];
-    return { title: e.state + " assembly " + e.year, year: e.year, via: e.state === name ? null : e.state, href: "#/e/" + enc(e.id), seats: e.seats, parties: e.parties };
+    return { id: e.id, title: e.state + " assembly " + e.year, year: e.year, via: e.state === name ? null : e.state, href: "#/e/" + enc(e.id), seats: e.seats, parties: e.parties };
   }
   return null;
 }
@@ -192,12 +196,28 @@ async function viewHome() {
 
   document.getElementById("map").innerHTML =
     '<svg viewBox="' + esc(map.viewBox) + '" role="img" aria-label="Map of India">' +
-    map.states.map((s) => '<path tabindex="0" data-name="' + esc(s.name) + '" d="' + s.d + '"><title>' + esc(s.name) + "</title></path>").join("") +
-    "</svg>";
+    '<g id="gst">' + map.states.map((s) => '<path tabindex="0" data-name="' + esc(s.name) + '" d="' + s.d + '"><title>' + esc(s.name) + "</title></path>").join("") + "</g>" +
+    '<g id="gseat"></g><g id="gout">' + map.states.map((s) => '<path d="' + s.d + '"></path>').join("") + "</g></svg>";
+  const titleOf = new Map(idx.elections.map((e) => [e.id, e.title]));
 
   const yearInput = document.getElementById("year");
   let current = new Map(); // state name -> what it shows now
   let timer = null;
+  // Seat-by-seat layer: borders load the first time a seat map is picked.
+  let seatData = null, loading = null;
+  const failed = new Set();
+  let seatsDrawn = new Map(); // shape index -> { party, key, st, no, id, name }
+  let bySeat = new Set(); // areas drawn seat by seat
+  let coveredAreas = new Set();
+  async function ensureSeats(kind) {
+    try {
+      const [shapes, res] = await Promise.all([loadSeatShapes(kind), loadSeatResults()]);
+      seatData = { kind, shapes: shapes.seats, source: shapes.source, res: new Map(res[kind].map((e) => [e.id, e])) };
+      document.getElementById("gseat").innerHTML = shapes.seats.map((x, i) => '<path data-i="' + i + '" d="' + x.d + '"></path>').join("");
+    } catch (e) {
+      failed.add(kind);
+    }
+  }
 
   // Work out every area's colour key and details for the current settings.
   function compute() {
@@ -216,7 +236,52 @@ async function viewHome() {
       const totals = useAlliance ? allianceTotals(era, r.parties) : null;
       current.set(s.name, { key: useAlliance ? totals[0][0] : r.parties[0][0], r, totals });
     }
+    seatsDrawn = new Map();
+    bySeat = new Set();
+    const covered = new Set(); // areas whose election is drawn seat by seat, even through a neighbour's seats
+    const kind = type === "ls" ? "pc" : type === "ae" ? "ac" : null;
+    if (kind && seatData && seatData.kind === kind) {
+      const add = (entry, region) => {
+        for (const [i, party, st, no] of entry.w) {
+          const home = seatData.shapes[i].s;
+          if (region && home !== region) continue;
+          seatsDrawn.set(i, { party, key: useAlliance ? allianceOf(era, party) || "Neither" : party, st, no, id: entry.id, name: seatData.shapes[i].n });
+          bySeat.add(home);
+        }
+      };
+      if (type === "ls") {
+        const lsNow = hist.lok_sabha.filter((e) => e.year <= year).pop();
+        const entry = lsNow && seatData.res.get(lsNow.id);
+        if (entry) add(entry, null);
+      } else {
+        for (const s of map.states) {
+          const x = current.get(s.name);
+          const entry = x && x.r && seatData.res.get(x.r.id);
+          if (entry) { add(entry, s.name); covered.add(s.name); }
+        }
+      }
+    }
+    for (const n of bySeat) covered.add(n);
+    coveredAreas = covered;
     return { era, useAlliance };
+  }
+
+  function seatInfo(i) {
+    const box = document.getElementById("info");
+    const shape = seatData.shapes[i];
+    const x = seatsDrawn.get(i);
+    if (!x) {
+      box.innerHTML = "<b>" + esc(shape.n) + "</b> <span class=\"small muted\">" + esc(shape.s) + "</span>" +
+        '<div class="small muted">This seat\'s border couldn\'t be matched to a result for this year.</div>' +
+        '<div class="small"><a href="#/s/' + enc(shape.s) + '">Elections in ' + esc(shape.s) + " →</a></div>";
+      return;
+    }
+    const era = eraFor(al, homeState.year);
+    const alli = era ? allianceOf(era, x.party) : null;
+    box.innerHTML = "<b>" + esc(x.name) + "</b> <span class=\"small muted\">" + esc(x.st) + ", seat " + x.no + "</span><br>" +
+      '<span class="chip">' + dot(x.party) + esc(x.party) + "</span> " + (homeState.by === "alliance" && era ? '<span class="small muted">' + esc(alli || "Neither alliance") + "</span>" : "") +
+      '<div class="small"><a href="#/e/' + enc(x.id) + "/c/" + enc(x.st) + "/" + x.no + '">' + esc(titleOf.get(x.id) || x.id) + ": this seat's result →</a></div>" +
+      '<div class="small"><a href="#/s/' + enc(shape.s) + '">Elections in ' + esc(shape.s) + " →</a></div>";
   }
 
   function info(name) {
@@ -245,7 +310,13 @@ async function viewHome() {
 
   function paint() {
     const { type, by, year } = homeState;
+    const want = type === "ls" ? "pc" : type === "ae" ? "ac" : null;
+    if (want && (!seatData || seatData.kind !== want) && !failed.has(want) && loading !== want) {
+      loading = want;
+      ensureSeats(want).then(() => { loading = null; if (document.getElementById("gseat")) paint(); });
+    }
     const { era, useAlliance } = compute();
+    const seatLayer = !!(want && seatData && seatData.kind === want);
     document.querySelectorAll("#mtype button").forEach((b) => b.classList.toggle("on", b.dataset.t === type));
     document.querySelectorAll("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === by));
     const isGov = type === "gov";
@@ -257,30 +328,64 @@ async function viewHome() {
     document.getElementById("maptext").textContent = isGov
       ? "Each state is coloured by the party of its Chief Minister, as listed on " + asOf + ". Grey union territories have no elected legislature. Tap a state for its elections."
       : type === "ls"
-        ? "Each state is coloured by the " + (useAlliance ? "alliance" : "party") + " that won the most of its Lok Sabha seats in the general election in force in the chosen year. Tap a state for its elections."
-        : "Each state is coloured by the " + (useAlliance ? "alliance" : "party") + " that won the most seats in its assembly election in force in the chosen year. Grey means no elected assembly then. Tap a state for its elections.";
+        ? "Each Lok Sabha seat is coloured by the " + (useAlliance ? "alliance" : "party") + " of the MP who won it in the general election in force in the chosen year. Where that year's seat borders aren't available, the whole state takes the colour of the " + (useAlliance ? "alliance" : "party") + " that won most of its seats. Tap a seat for its result."
+        : "Each assembly seat is coloured by the " + (useAlliance ? "alliance" : "party") + " of the MLA who won it in the state's election in force in the chosen year. Where that election's seat borders aren't available, the whole state takes the colour of the " + (useAlliance ? "alliance" : "party") + " that won most seats. Grey means no elected assembly then. Tap a seat for its result.";
+    const whole = isGov ? [] : map.states.map((s) => s.name).filter((n) => !coveredAreas.has(n) && (current.get(n) || {}).key).sort();
+    let seatNote = "";
+    if (!isGov && !want) seatNote = "";
+    else if (!isGov && !seatLayer) seatNote = failed.has(want) ? "Seat borders couldn't be loaded, so states are shown whole. " : "Loading seat borders… ";
+    else if (!isGov && type === "ls" && !bySeat.size) seatNote = "Lok Sabha seat borders before the 2008 redraw aren't available as open data, so each state is shown whole. ";
+    else if (!isGov && whole.length) seatNote = "Shown as whole states, as their seat borders for this election aren't available: " + whole.map(esc).join(", ") + ". ";
     document.getElementById("yearnote").innerHTML = isGov
       ? "The year slider works on the seat maps. Who governed each state in past years isn't in the data yet."
       : (type === "ls" && lsNow ? "Showing the Lok Sabha elected in " + lsNow.year + ". " : "") +
         (by === "alliance" && !era ? "There was no national alliance before " + firstEra + ", so this year is shown by party. " : "") +
-        (useAlliance ? "Alliances as at the " + esc(era.label) + ". " : "") +
-        "Borders are today's; a state that was part of another then shows that state's result.";
+        (useAlliance ? "Alliances as at the " + esc(era.label) + ". " : "") + seatNote +
+        "State borders are today's; a state that was part of another then shows that state's result.";
     document.getElementById("mapsrc").innerHTML = isGov
       ? 'Source: <a href="' + esc(gov.source.url) + '">' + esc(gov.source.name) + "</a>. "
       : "Seats from the Election Commission of India's results, as in the rest of this site. " + (useAlliance ? esc(al.note) + " " : "");
-    document.getElementById("mapsrc").innerHTML += 'Map: <a href="' + esc(map.source.url) + '">' + esc(map.source.name) + "</a>, simplified. Party colours are this site's choice.";
-    document.querySelectorAll("#map path").forEach((p) => {
+    document.getElementById("mapsrc").innerHTML += 'Map: <a href="' + esc(map.source.url) + '">' + esc(map.source.name) + "</a>" +
+      (seatLayer && seatData.source.url !== map.source.url ? '; seat borders: <a href="' + esc(seatData.source.url) + '">' + esc(seatData.source.name) + "</a>" : seatLayer ? ", state and seat borders" : "") + ", simplified. Party colours are this site's choice.";
+    document.querySelectorAll("#gst path").forEach((p) => {
       const k = (current.get(p.dataset.name) || {}).key;
+      // Under drawn seats, any gap (an area the seat file leaves out) shows the state's leading party, faded.
       p.style.fill = k ? color(k) : NO_GOV;
+      p.style.fillOpacity = coveredAreas.has(p.dataset.name) ? "0.4" : "";
+    });
+    const gseat = document.getElementById("gseat");
+    gseat.style.display = seatLayer ? "" : "none";
+    let unmatched = 0;
+    if (seatLayer) gseat.querySelectorAll("path").forEach((p) => {
+      const i = +p.dataset.i;
+      const x = seatsDrawn.get(i);
+      const show = x || bySeat.has(seatData.shapes[i].s);
+      p.style.display = show ? "" : "none";
+      if (show && !x) unmatched++;
+      if (show) p.style.fill = x ? color(x.key) : UNMATCHED;
     });
     const none = isGov ? "No legislature" : type === "ae" ? "No assembly then" : "No result";
     const groups = {};
     for (const s of map.states) {
+      if (coveredAreas.has(s.name)) continue;
       const k = (current.get(s.name) || {}).key || none;
       (groups[k] = groups[k] || []).push(s.name);
     }
     const order = Object.keys(groups).sort((a, b) => (a === none) - (b === none) || groups[b].length - groups[a].length || a.localeCompare(b));
-    document.getElementById("legend").innerHTML = '<div class="legend">' + order.map((k) =>
+    let seatLegend = "";
+    if (seatsDrawn.size) {
+      const n = {};
+      for (const x of seatsDrawn.values()) n[x.key] = (n[x.key] || 0) + 1;
+      const keys = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+      const top = keys.length > 14 ? keys.slice(0, 12) : keys;
+      const rest = keys.slice(top.length).reduce((t, k) => t + n[k], 0);
+      seatLegend = '<div class="small"><b>' + fmt(seatsDrawn.size) + " seats on the map</b></div>" +
+        '<div class="chips">' + top.map((k) => '<span class="chip">' + dot(k) + esc(k) + " " + n[k] + "</span>").join("") +
+        (rest ? '<span class="chip">' + (keys.length - top.length) + " other parties " + rest + "</span>" : "") +
+        (unmatched ? '<span class="chip"><i style="background:' + UNMATCHED + '"></i>Border not matched ' + unmatched + "</span>" : "") + "</div>" +
+        (order.length ? '<div class="small" style="margin-top:8px"><b>States shown whole</b></div>' : "");
+    }
+    document.getElementById("legend").innerHTML = seatLegend + '<div class="legend">' + order.map((k) =>
       '<div class="lg"><span class="chip">' + (k === none ? '<i style="background:' + NO_GOV + '"></i>' : dot(k)) + esc(k) + " " + groups[k].length + "</span> " +
       '<span class="small">' + groups[k].sort().map((n) => '<a href="#/s/' + enc(n) + '">' + esc(n) + "</a>").join(", ") + "</span></div>").join("") + "</div>";
     info(lastInfo);
@@ -302,7 +407,15 @@ async function viewHome() {
       setYear(homeState.year + 1);
     }, 700);
   };
-  document.querySelectorAll("#map path").forEach((p) => {
+  const gseat = document.getElementById("gseat");
+  gseat.addEventListener("mouseover", (e) => { const i = e.target.dataset && e.target.dataset.i; if (i != null && seatData) seatInfo(+i); });
+  gseat.addEventListener("click", (e) => {
+    const i = e.target.dataset && e.target.dataset.i;
+    const x = i != null && seatsDrawn.get(+i);
+    if (x) location.hash = "#/e/" + enc(x.id) + "/c/" + enc(x.st) + "/" + x.no;
+    else if (i != null && seatData) seatInfo(+i);
+  });
+  document.querySelectorAll("#gst path").forEach((p) => {
     const show = () => { lastInfo = p.dataset.name; info(lastInfo); };
     p.addEventListener("mouseenter", show);
     p.addEventListener("focus", show);
@@ -1077,10 +1190,13 @@ async function viewAbout() {
     'and archived with checksums in <a href="https://github.com/in-rolls/local_elections_kerala">in-rolls/local_elections_kerala</a> (MIT licence). They list each ward\'s winner, so they show seats but not vote share. ' +
     "Other states' local polls are run by each State Election Commission on its own site and in its own format, and are not added yet.</p>" +
     '<p><b>The maps.</b> "Who governs now" colours each state by the party of its Chief Minister, from <a href="' + esc(gov.source.url) + '">' + esc(gov.source.name) + "</a>, with the NDA and INDIA groupings on the same list. " +
-    "Who governed in past years isn't in the data yet, so the year slider works on the seat maps. Those colour each state by the party, or alliance, that won the most of its seats: in the Lok Sabha elected in or before the chosen year, and in its latest assembly election up to five years before it. " +
-    "Borders are today's; where a state was part of another, such as Telangana of Andhra Pradesh before 2014, its area shows that state's result. " +
+    "Who governed in past years isn't in the data yet, so the year slider works on the seat maps. They show the Lok Sabha elected in or before the chosen year, and each state's latest assembly election up to five years before it. " +
+    "Each MP's and MLA's seat is drawn and coloured by the party, or alliance, that won it, where open seat borders for that election exist. Those are the borders drawn in 2008, used from the 2008 and 2009 elections on (Lok Sabha 2009 to 2024, apart from Assam and Jammu & Kashmir, which were redrawn in 2023 and 2022), " +
+    "plus the older borders still in use in Assam (1978 to 2021), Jammu & Kashmir (1996 to 2014), Arunachal Pradesh, Manipur, Nagaland and Jharkhand. Borders from before 2008 elsewhere aren't available as open data, so for those years each state is coloured whole by the party that won most of its seats. " +
+    "Seat borders are matched to results by name and number; a few, shown in grey, couldn't be matched, and the boundary file lacks about 20 of Gujarat's seats. " +
+    "State borders are today's; where a state was part of another, such as Telangana of Andhra Pradesh before 2014, its area shows that state's result. " +
     "Alliance colours from 1998 use a list of the main national alliances at each general election (NDA, UPA, INDIA) written for this site. It is approximate: tie-ups differed by state, and parties switched between elections. " +
-    'Boundaries are from <a href="' + esc(map.source.url) + '">' + esc(map.source.name) + "</a>, simplified for the web.</p>" +
+    'State and seat boundaries are from <a href="' + esc(map.source.url) + '">' + esc(map.source.name) + "</a>, simplified for the web.</p>" +
     "<p><b>Vote share</b> is each party's votes over valid votes as ECI defines them, which leaves out NOTA. Newspapers often include NOTA in the base, so their figures run slightly lower.</p>" +
     "<p><b>Alliance addition</b> adds up the votes parties really got in each seat. It shows what simple arithmetic gives, not what a real alliance would have won. An alliance added in Compare only adds up seats and votes its parties really won.</p>" +
     "<p><b>Counting-day figures</b> are what Returning Officers enter while counting. ECI's final figures come later in Form-20 and its statistical report.</p>" +

@@ -59,37 +59,51 @@ def rings(geom):
     return [poly[0] for poly in geom["coordinates"]]
 
 
+def frame(gj):
+    """The projection frame of the states file: (minx, miny, scale, height).
+
+    Other layers (constituencies) use the same frame so they line up with the states."""
+    minx = miny = 1e9
+    maxx = maxy = -1e9
+    for feat in gj["features"]:
+        for ring in rings(feat["geometry"]):
+            for pt in ring:
+                x, y = project(*pt[:2])
+                minx, maxx, miny, maxy = min(minx, x), max(maxx, x), min(miny, y), max(maxy, y)
+    scale = WIDTH / (maxx - minx)
+    return minx, miny, scale, (maxy - miny) * scale
+
+
+def svg_path(geom, fr, tol=TOLERANCE, digits=1, dot=1.2):
+    """A GeoJSON polygon or multipolygon as an SVG path in the frame."""
+    minx, miny, scale, _ = fr
+    parts = []
+    for ring in rings(geom):
+        pts = [project(*pt[:2]) for pt in ring]
+        pts = [((x - minx) * scale, (y - miny) * scale) for x, y in pts]
+        pts = simplify(pts, tol)
+        if len(pts) < 3:
+            # keep tiny islands visible as a small triangle
+            if not pts:
+                continue
+            x, y = pts[0]
+            pts = [(x, y), (x + dot, y), (x, y + dot)]
+        f = "%%.%df,%%.%df" % (digits, digits)
+        parts.append("M" + "L".join(f % p for p in pts) + "Z")
+    return "".join(parts)
+
+
 def main(argv):
     src = argv[0]
     with open(src, encoding="utf-8") as f:
         gj = json.load(f)
-    shapes = []
-    minx = miny = 1e9
-    maxx = maxy = -1e9
+    fr = frame(gj)
+    height = fr[3]
+    out = {}
     for feat in gj["features"]:
         name = feat["properties"]["STNAME_SH"]
         name = RENAME.get(name, name)
-        rs = [[project(*pt[:2]) for pt in ring] for ring in rings(feat["geometry"])]
-        for r in rs:
-            for x, y in r:
-                minx, maxx, miny, maxy = min(minx, x), max(maxx, x), min(miny, y), max(maxy, y)
-        shapes.append((name, rs))
-    scale = WIDTH / (maxx - minx)
-    height = (maxy - miny) * scale
-    out = {}
-    for name, rs in shapes:
-        parts = []
-        for r in rs:
-            pts = [((x - minx) * scale, (y - miny) * scale) for x, y in r]
-            pts = simplify(pts, TOLERANCE)
-            if len(pts) < 3:
-                # keep tiny islands visible as a small triangle
-                if not pts:
-                    continue
-                x, y = pts[0]
-                pts = [(x, y), (x + 1.2, y), (x, y + 1.2)]
-            parts.append("M" + "L".join("%.1f,%.1f" % p for p in pts) + "Z")
-        out.setdefault(name, []).extend(parts)
+        out.setdefault(name, []).append(svg_path(feat["geometry"], fr))
     data = {
         "source": {"name": "datta07/INDIAN-SHAPEFILES (MIT licence)", "url": "https://github.com/datta07/INDIAN-SHAPEFILES"},
         "viewBox": "0 0 %d %d" % (round(WIDTH), round(height)),

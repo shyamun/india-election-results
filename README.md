@@ -18,7 +18,7 @@ About 620,000 candidate results in all. Seven assembly elections are missing bec
 
 `site/` is a plain HTML and JavaScript page with no build step. It has three tabs.
 
-**Election Results** opens on a map of India with three views, each by party or by alliance: who governs each state now (the party of its Chief Minister), Lok Sabha seats (the party or alliance that won most of the state's seats) and assembly seats (the same for its assembly). A year slider, with a Play button, redraws the seat maps for any year from 1951: each state shows the Lok Sabha and assembly elections in force that year. Tap a state to see its assembly elections, its seats in every Lok Sabha election and its local body elections. From there you can:
+**Election Results** opens on a map of India with three views, each by party or by alliance: who governs each state now (the party of its Chief Minister), Lok Sabha seats and assembly seats, where each MP's or MLA's constituency is coloured by the party or alliance that won it. A year slider, with a Play button, redraws the seat maps for any year from 1951: each state shows the Lok Sabha and assembly elections in force that year. Tap a seat for its result. Tap a state to see its assembly elections, its seats in every Lok Sabha election and its local body elections. From there you can:
 
 - see each party's seats won (and leading, on counting day), seats contested, votes and vote share;
 - for a Lok Sabha election, see the all-India result, a state-by-state table, or one state on its own;
@@ -33,6 +33,14 @@ About 620,000 candidate results in all. Seven assembly elections are missing bec
 
 **Seat maps** use `site/data/reference/map-history.json`, which `python -m scraper.build_index` writes from the election files: seats by party for every state in every Lok Sabha election, and for every assembly election. A state's area shows the Lok Sabha elected in or before the chosen year, and its latest assembly election up to five years before it (grey when there was none, as in Delhi from 1956 to 1993). Borders are today's: where a state was part of another (Telangana of Andhra Pradesh before 2014, Jharkhand of Bihar before 2000, and so on) its area shows that state's result. Alliance colours use `site/data/reference/alliances.json`, a hand-written list of each general election's main national alliances from 1998 (NDA, UPA, INDIA). It's approximate, since tie-ups differed by state and parties switched between elections; correct it there.
 
+**Constituency borders** come from [datta07/INDIAN-SHAPEFILES](https://github.com/datta07/INDIAN-SHAPEFILES) (MIT licence): `site/data/reference/pc-map.json` (543 Lok Sabha seats) and `ac-map.json` (about 4,100 assembly seats), simplified, with `seat-results.json` saying who won each drawn seat in each election. Those borders are the ones drawn in 2008, so seats are drawn one by one only where an election used them:
+
+- Lok Sabha 2009, 2014, 2019 and 2024 (in 2024 Assam and Jammu & Kashmir are shown whole, as their seats were redrawn in 2023 and 2022);
+- assembly elections from 2008 or 2009 on in states that use the 2008 borders (Telangana from 2014);
+- the older borders still in use in Assam (1978 to 2021), Jammu & Kashmir (1996 to 2014), Arunachal Pradesh (1990 on), Manipur (1980 on), Nagaland (1977 on) and Jharkhand (2005 on).
+
+Seat borders from before 2008 elsewhere aren't available as open data, so for those years each state is coloured whole by the party or alliance that won most of its seats, as the map's note says. Seats are matched to results by name, then by number; a few are left grey, and the boundary file lacks about 20 of Gujarat's 182 seats. To rebuild after a new election, clone the shapefile repository and run `python -m scraper.build_seat_maps <path to INDIAN-SHAPEFILES>`; `python -m scraper.build_index` refreshes `seat-results.json` from the border files already in the repo.
+
 To view it on your own computer:
 
 ```bash
@@ -45,7 +53,7 @@ python -m http.server -d site 8000
 - **Past results** are the Election Commission of India's statistical reports, as restructured by the open dataset [sameerumralkar/india-lok-sabha-results](https://github.com/sameerumralkar/india-lok-sabha-results) (MIT licence), pinned to one commit. Each constituency there links the ECI report it came from. `python -m scraper.import_history` rebuilds `site/data` from it.
 - **New results** are read from ECI's counting-day pages at [results.eci.gov.in](https://results.eci.gov.in/) by `scraper/eci_live.py`. These are the figures Returning Officers enter while counting; ECI's final figures come later in Form-20 and its statistical report.
 - **Kerala local body results** are the Kerala State Election Commission's, as collected in [Farzzn/ElectionDataScapping](https://github.com/Farzzn/ElectionDataScapping) and archived with checksums in [in-rolls/local_elections_kerala](https://github.com/in-rolls/local_elections_kerala) (MIT licence). They list each ward's winner only, so they give seats but not vote share. The Farzzn repository states no licence of its own. `python -m scraper.import_local_kerala` rebuilds them. See [docs/local-elections.md](docs/local-elections.md) for what is and isn't covered.
-- **Map boundaries** are from [datta07/INDIAN-SHAPEFILES](https://github.com/datta07/INDIAN-SHAPEFILES) (MIT licence), simplified by `python -m scraper.build_map`.
+- **Map boundaries**, for states and for Lok Sabha and assembly seats, are from [datta07/INDIAN-SHAPEFILES](https://github.com/datta07/INDIAN-SHAPEFILES) (MIT licence), simplified by `python -m scraper.build_map` and `python -m scraper.build_seat_maps`.
 - **Who governs each state** is from Wikipedia's [List of current Indian chief ministers](https://en.wikipedia.org/wiki/List_of_current_Indian_chief_ministers) (CC BY-SA 4.0), as described above.
 - **Upcoming polls** (`site/data/upcoming.json`) are a hand-made list compiled on 13 Dec 2026 from Wikipedia and news reports, not ECI announcements.
 

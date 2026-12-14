@@ -65,6 +65,25 @@ class Reference(unittest.TestCase):
         self.assertEqual(ls24["states"]["Uttar Pradesh"][0], 80)
         self.assertEqual(ls24["states"]["Uttar Pradesh"][1][0][:2], ["SP", 37])
 
+    def test_seat_maps(self):
+        ref = os.path.join(model.DATA_DIR, "reference")
+        res = json.load(open(os.path.join(ref, "seat-results.json"), encoding="utf-8"))
+        ids = {e["id"] for e in json.load(open(os.path.join(model.DATA_DIR, "index.json"), encoding="utf-8"))["elections"]}
+        for kind, fname in (("pc", "pc-map.json"), ("ac", "ac-map.json")):
+            shapes = json.load(open(os.path.join(ref, fname), encoding="utf-8"))["seats"]
+            for e in res[kind]:
+                self.assertIn(e["id"], ids)
+                drawn = [w[0] for w in e["w"]]
+                self.assertEqual(len(drawn), len(set(drawn)), "a seat border is used twice in %s" % e["id"])
+                self.assertTrue(all(0 <= i < len(shapes) for i in drawn))
+        # Every Lok Sabha seat from 2009 to 2019 is drawn; in 2024 all but Assam's 14 and Jammu & Kashmir's 5.
+        pc = {e["id"]: e for e in res["pc"]}
+        for eid in ("ls-2009", "ls-2014", "ls-2019"):
+            self.assertEqual(len(pc[eid]["w"]), 543, eid)
+        self.assertEqual(len(pc["ls-2024"]["w"]), 543 - 14 - 5)
+        up = [w for w in pc["ls-2024"]["w"] if w[2] == "Uttar Pradesh"]
+        self.assertEqual(sum(1 for w in up if w[1] == "SP"), 37)
+
     def test_alliance_lists(self):
         al = json.load(open(os.path.join(model.DATA_DIR, "reference", "alliances.json"), encoding="utf-8"))
         years = [e["from"] for e in al["eras"]]
