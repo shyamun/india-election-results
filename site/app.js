@@ -861,7 +861,7 @@ async function viewCompare(params) {
       '<div class="chips">' + g.parties.map((p) => '<span class="chip">' + dot(p) + esc(p) + ' <button class="x cgx" data-i="' + i + '" data-p="' + esc(p) + '" aria-label="Remove ' + esc(p) + '">×</button></span>').join("") + "</div>" +
       '<select class="cgadd" data-i="' + i + '"><option value="">Add a party…</option>' + avail.map((p) => "<option>" + esc(p) + "</option>").join("") + "</select>" +
       ' <button class="cgrm" data-i="' + i + '">Remove alliance</button></div>').join("") +
-      (cg.length < 3 ? '<button id="cgnew">Add alliance</button> <span class="small muted">Group parties under one name; the table adds up their seats and votes in each election.</span>' : "");
+      (cg.length < 3 ? '<button id="cgnew">Add alliance</button> <span class="small muted">Group parties under one name; the table adds their votes in every seat and shows the seats the alliance would win in each election.</span>' : "");
     const redraw = () => { save(); draw(); };
     el.querySelectorAll(".cgadd").forEach((s) => s.addEventListener("input", () => { if (s.value) { cg[+s.dataset.i].parties.push(s.value); redraw(); } }));
     el.querySelectorAll(".cgx").forEach((b) => (b.onclick = () => { const g = cg[+b.dataset.i]; g.parties.splice(g.parties.indexOf(b.dataset.p), 1); redraw(); }));
@@ -893,18 +893,33 @@ async function viewCompare(params) {
     }
     const groups = cg.map((g) => ({ ...g, parties: g.parties.filter((p) => pickable.has(p)) })).filter((g) => g.parties.length);
     const inGroup = new Set(groups.flatMap((g) => g.parties));
-    // One cell's figures: a party, or an alliance adding up its parties.
-    const figs = (v, members) => {
+    // With alliances, add their parties' votes in every seat, as the Alliance tab does, and count
+    // who would win each seat then. Local body results have no votes, so there seats are only added up.
+    const groupOf = (p) => { const i = groups.findIndex((g) => g.parties.includes(p)); return i < 0 ? null : i; };
+    for (const v of views) {
+      v.proj = null;
+      if (!groups.length || !v.cons) continue;
+      v.proj = new Map();
+      for (const c of v.cons) {
+        const { after } = projectSeat(c, groupOf);
+        if (!after) continue;
+        const k = after.g != null ? "g" + after.g : after.label;
+        v.proj.set(k, (v.proj.get(k) || 0) + 1);
+      }
+    }
+    // One cell's figures: a party, or an alliance (gi = its number) with its seats worked out seat by seat.
+    const figs = (v, members, gi) => {
       const ps = members.map((m) => v.parties.find((x) => x.party === m)).filter(Boolean);
       if (!ps.length) return null;
-      const won = ps.reduce((n, p) => n + p.won + (p.leading || 0), 0);
+      const actual = ps.reduce((n, p) => n + p.won + (p.leading || 0), 0);
       const vs = ps.some((p) => p.vote_share != null) ? ps.reduce((n, p) => n + (p.vote_share || 0), 0) : null;
-      return { won, vs };
+      const allied = v.proj ? v.proj.get(gi != null ? "g" + gi : members[0]) || 0 : actual;
+      return { won: gi != null ? allied : actual, actual, allied, vs };
     };
     const rows = [...keep].filter((p) => !inGroup.has(p)).map((p) => ({ label: p, members: [p], col: color(p) }))
-      .concat(groups.map((g, i) => ({ label: g.name || "Alliance " + (i + 1), members: g.parties, col: GROUP_COLORS[i % GROUP_COLORS.length], group: true })));
+      .concat(groups.map((g, i) => ({ label: g.name || "Alliance " + (i + 1), members: g.parties, col: GROUP_COLORS[i % GROUP_COLORS.length], group: true, gi: i })));
     // Order by seats in the first election from the left, then its vote share; rows absent there go last.
-    const rank = (r) => views.map((v) => { const f = figs(v, r.members); return f ? [f.won / v.seats, (f.vs || 0) / 100] : [-1, -1]; });
+    const rank = (r) => views.map((v) => { const f = figs(v, r.members, r.gi); return f ? [f.won / v.seats, (f.vs || 0) / 100] : [-1, -1]; });
     for (const r of rows) r.rank = rank(r);
     rows.sort((x, y) => {
       for (let i = 0; i < views.length; i++) {
@@ -913,17 +928,23 @@ async function viewCompare(params) {
       }
       return x.label.localeCompare(y.label);
     });
-    const cell = (v, members, sub) => {
-      const f = figs(v, members);
+    const cell = (v, members, sub, gi) => {
+      const f = figs(v, members, gi);
       if (!f) return '<td class="n muted">–</td>';
+      // An alliance row shows its seats with votes added, and its parties' real seats beside them;
+      // a party outside it shows its real seats, and what it would keep against the alliance.
+      const note = gi != null
+        ? '<div class="small muted">' + (v.proj ? "as voted " + f.actual : "seats added; no votes in source") + "</div>"
+        : !sub && v.proj && f.allied !== f.actual ? '<div class="small muted">' + f.allied + " against the alliance</div>" : "";
       return '<td class="n">' + (sub ? f.won : "<b>" + f.won + "</b>") + ' <span class="small muted">(' + (100 * f.won / v.seats).toFixed(1) + "%)</span>" +
-        (f.vs != null ? "<br>" + pct(f.vs) + ' <span class="small muted">votes</span>' : "") + "</td>";
+        (f.vs != null ? "<br>" + pct(f.vs) + ' <span class="small muted">votes</span>' : "") + note + "</td>";
     };
     html += "<h2>Parties side by side</h2>" +
-      '<p class="small muted">Seats won, with their share of all seats, and vote share. Rows follow the seats in the first election from the left. Local body results have no vote share in the source.</p>' +
+      '<p class="small muted">Seats won, with their share of all seats, and vote share. Rows follow the seats in the first election from the left. Local body results have no vote share in the source.' +
+      (groups.length ? " An alliance's seats add its parties' votes in every seat and count the seats where that total beats every other candidate; its parties' rows keep the seats they really won. Local body results have no votes, so there an alliance's seats are its parties' seats added up." : "") + "</p>" +
       '<div class="tablewrap"><table class="cmp"><thead>' + head("Party") + "</thead><tbody>" +
       rows.map((r) => (r.group
-        ? '<tr class="alli"><td>' + swatch(r.col) + "<b>" + esc(r.label) + '</b><div class="small muted">alliance</div></td>' + views.map((v) => cell(v, r.members)).join("") + "</tr>" +
+        ? '<tr class="alli"><td>' + swatch(r.col) + "<b>" + esc(r.label) + '</b><div class="small muted">alliance, votes added seat by seat</div></td>' + views.map((v) => cell(v, r.members, false, r.gi)).join("") + "</tr>" +
           r.members.map((m) => '<tr class="sub"><td>' + dot(m) + esc(m) + "</td>" + views.map((v) => cell(v, [m], true)).join("") + "</tr>").join("")
         : "<tr><td>" + swatch(r.col) + "<b>" + esc(r.label) + "</b></td>" + views.map((v) => cell(v, r.members)).join("") + "</tr>")).join("") +
       "</tbody></table></div>" +
@@ -1198,7 +1219,7 @@ async function viewAbout() {
     "Alliance colours from 1998 use a list of the main national alliances at each general election (NDA, UPA, INDIA) written for this site. It is approximate: tie-ups differed by state, and parties switched between elections. " +
     'State and seat boundaries are from <a href="' + esc(map.source.url) + '">' + esc(map.source.name) + "</a>, simplified for the web.</p>" +
     "<p><b>Vote share</b> is each party's votes over valid votes as ECI defines them, which leaves out NOTA. Newspapers often include NOTA in the base, so their figures run slightly lower.</p>" +
-    "<p><b>Alliance addition</b> adds up the votes parties really got in each seat. It shows what simple arithmetic gives, not what a real alliance would have won. An alliance added in Compare only adds up seats and votes its parties really won.</p>" +
+    "<p><b>Alliance addition</b> adds up the votes parties really got in each seat. It shows what simple arithmetic gives, not what a real alliance would have won. An alliance added in Compare works the same way in each election it compares; in local body polls, which have no votes in the source, it adds up the seats its parties won.</p>" +
     "<p><b>Counting-day figures</b> are what Returning Officers enter while counting. ECI's final figures come later in Form-20 and its statistical report.</p>" +
     "<p><b>Not covered yet:</b> local body elections outside Kerala, and seven assembly elections whose ECI reports are scanned images: Arunachal Pradesh 2014, Bihar 2005, Gujarat 2007 and 2012, Haryana 2005, Himachal Pradesh 2007 and Jharkhand 2005.</p>" +
     '<p class="small muted">Data last rebuilt ' + esc(idx.generated.replace("T", " ").replace("Z", " UTC")) + ".</p>";
