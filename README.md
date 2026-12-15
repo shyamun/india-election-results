@@ -1,6 +1,6 @@
 # India election results
 
-Constituency-level results for India's Lok Sabha and state assembly elections, and Kerala's local body elections: every seat, every candidate, votes and vote share, overall and per constituency. The results page opens on maps of India (who governs each state, and who won its Lok Sabha and assembly seats, with a year slider back to 1951), and has tabs to compare elections and to try alliance what-ifs. It has a light and a dark theme. A scraper collects new results on counting day.
+Constituency-level results for India's Lok Sabha and state assembly elections, and Kerala's local body elections: every seat, every candidate, votes and vote share, overall and per constituency. The results page opens on maps of India (who governs each state, and who won its Lok Sabha and assembly seats, with a year slider back to 1951), and has tabs to compare elections and to try alliance what-ifs. One search box understands plain text, and each party is shown with its election symbol. It has a light and a dark theme. A scraper collects new results on counting day.
 
 **Results page:** https://shyamun.github.io/india-election-results/ (once GitHub Pages is switched on, see below)
 
@@ -16,18 +16,25 @@ About 620,000 candidate results in all. Seven assembly elections are missing bec
 
 ## The results page
 
-`site/` is a plain HTML and JavaScript page with no build step. It has three tabs.
+`site/` is a plain HTML and JavaScript page with no build step. It has three tabs, and a search box on every page.
+
+**Search** takes plain words and works out what they mean: a seat ("Wayanad"), a candidate ("Rahul Gandhi", or "modi varanasi"), a party by its short or everyday name ("BJP", "Trinamool", "jdu"), a state ("UP", "Orissa" and other common names work), a year, an election type ("Lok Sabha", "assembly", "local"), or a mix ("Karnataka 2023 BJP" opens that election with the seats BJP won). A drop-down shows the best matches as you type, Enter opens the top one, and the search page lists everything. Candidate search covers each seat's winner and runner-up. It reads `site/data/search.json`, which `python -m scraper.build_index` writes; the code is in `site/search.js`.
+
+**Party pages** (`#/p/BJP`) show a party's symbol and full name, its Lok Sabha seats in every election as a chart, the states it has won assembly seats in, and where it leads the government now.
+
+**Party symbols** sit next to party names in tables, chips and legends, from the year each party started using its symbol. They are simple icons drawn for this site, not the Election Commission's artwork, and they share the code's MIT licence. 40 parties have one so far; others show a coloured dot. To add or change one, edit `scraper/build_symbols.py` and run `python3 scraper/build_symbols.py` (add `--preview` for a sheet of all icons at `/tmp/sheet.svg`).
 
 **Election Results** opens on a map of India with three views, each by party or by alliance: who governs each state now (the party of its Chief Minister), Lok Sabha seats and assembly seats, where each MP's or MLA's constituency is coloured by the party or alliance that won it. A year slider, with a Play button, redraws the seat maps for any year from 1951: each state shows the Lok Sabha and assembly elections in force that year. Tap a seat for its result. Tap a state to see its assembly elections, its seats in every Lok Sabha election and its local body elections. From there you can:
 
-- see each party's seats won (and leading, on counting day), seats contested, votes and vote share;
+- see each party's seats won (and leading, on counting day), seats contested, votes and vote share, with the house drawn as a half-circle of seats; tap a party's seat count to list the seats it won;
+- see the five closest contests and the five biggest wins;
 - for a Lok Sabha election, see the all-India result, a state-by-state table, or one state on its own;
 - search seats, candidates and parties inside an election, and open a seat for every candidate's votes and share, the margin, turnout and that seat's earlier results;
 - for Kerala local bodies, see wards won by front and party, which front holds each corporation, municipality and panchayat, and each ward's winner.
 
 **Compare** puts two to four elections of one state side by side: assembly elections, that state's seats in Lok Sabha elections, and local body elections. It shows seats and vote share for each party, ordered by seats in the first election from the left. Add alliance groups parties under a name; in each election its row adds their votes seat by seat, as the Alliance addition tab does, and shows the seats the alliance would win (with the seats as voted beside them), taking its place in the same order with its parties' real seats listed under it. Parties outside the alliance show their real seats and, beneath, the seats they would keep against it. Local body results have no votes, so there the alliance's seats are its parties' seats added up. For two elections of the same kind it lists the seats that changed party.
 
-**Alliance addition** picks a Lok Sabha or assembly election and shows its result as voted. Then it groups two or more parties into up to three alliances, adds their votes seat by seat and shows the new seat count next to the seats as voted (with each alliance's parties and the seats they really won listed under it), the change state by state (for Lok Sabha) and the seats that change hands. It is a simple vote-addition projection, not a prediction: real alliances don't transfer every vote.
+**Alliance addition** picks a Lok Sabha or assembly election and shows its result as voted. Then it groups two or more parties into up to three alliances, adds their votes seat by seat and shows the new seat count next to the seats as voted (with each alliance's parties and the seats they really won listed under it), the change state by state (for Lok Sabha) and the seats that change hands, with the candidates and their votes as voted and with the alliance. It is a simple vote-addition projection, not a prediction: real alliances don't transfer every vote.
 
 **Map colours** come from `site/data/reference/governments.json`, which records each state's Chief Minister, party and alliance as listed on Wikipedia's "List of current Indian chief ministers" (copy read 7 Dec 2026, which says "as of 3 November 2026"). Update that file when a government changes. Union territories without a legislature are grey. Who governed in past years isn't in the data, so the year slider works on the seat maps only.
 
@@ -117,4 +124,4 @@ They check the live-page parser, known results (Lok Sabha 2024 BJP 240 and INC 9
 
 ## Licence
 
-Code: MIT, see `LICENSE`. The election results are ECI's published figures; past results reached this repo through [sameerumralkar/india-lok-sabha-results](https://github.com/sameerumralkar/india-lok-sabha-results) (MIT). Kerala local results are the Kerala State Election Commission's. Map boundaries: datta07/INDIAN-SHAPEFILES (MIT). Chief Minister list: Wikipedia (CC BY-SA 4.0).
+Code: MIT, see `LICENSE`. The election results are ECI's published figures; past results reached this repo through [sameerumralkar/india-lok-sabha-results](https://github.com/sameerumralkar/india-lok-sabha-results) (MIT). Kerala local results are the Kerala State Election Commission's. Map boundaries: datta07/INDIAN-SHAPEFILES (MIT). Party symbol icons: drawn for this site (MIT). Chief Minister list: Wikipedia (CC BY-SA 4.0).

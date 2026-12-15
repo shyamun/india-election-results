@@ -23,7 +23,7 @@ nav.main a { color: var(--text); padding: 6px 12px; border-radius: 8px; font-wei
 nav.main a.on { background: var(--accent); color: var(--on-accent, #fff); }
 nav.main a:hover { text-decoration: none; background: var(--accent-soft); }
 nav.main a.on:hover { background: var(--accent); }
-nav.minor { margin-left: auto; gap: 14px; font-size: 14px; }
+nav.minor { gap: 14px; font-size: 14px; }
 nav.minor a { color: var(--muted); }
 nav.minor a.on { color: var(--text); font-weight: 600; }
 #theme { padding: 4px 9px; font-size: 14px; line-height: 1.2; }
@@ -106,3 +106,53 @@ tr.sub td { font-size: 13px; color: var(--muted); padding-top: 3px; padding-bott
 tr.sub td:first-child { padding-left: 30px; }
 tr.alli td { background: var(--accent-soft); }
 .addally { margin: 10px 0; }
+
+/* party symbols */
+svg.sym { width: 1.25em; height: 1.25em; vertical-align: -0.3em; margin-right: 4px; flex: none; }
+.chip svg.sym { width: 15px; height: 15px; vertical-align: -3px; }
+svg.sym.big { width: 72px; height: 72px; margin: 0; }
+i.pdot { display: block; width: 72px; height: 72px; border-radius: 50%; flex: none; }
+/* search */
+.gsearch { position: relative; margin-left: auto; flex: 0 1 300px; }
+.gsearch input { width: 100%; padding: 6px 10px; font-size: 14px; }
+.sugg { position: absolute; left: 0; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.14); z-index: 20; max-height: 70vh; overflow-y: auto; min-width: 300px; }
+.sitem { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; color: var(--text); border-bottom: 1px solid var(--line); }
+.sitem:last-child { border-bottom: 0; }
+.sitem:hover, .sitem.on { background: var(--accent-soft); text-decoration: none; }
+.sitem b { display: block; font-weight: 600; }
+.sitem .small { display: block; }
+.sitem.all b { color: var(--accent); }
+.sicon { width: 20px; flex: none; padding-top: 2px; }
+.sicon svg.sym { width: 20px; height: 20px; margin: 0; }
+.sicon i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 4px; }
+.slist { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.bigsearch { position: relative; max-width: 640px; margin: 14px 0 6px; }
+.bigsearch input { width: 100%; font-size: 17px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--accent); }
+.hero { background: linear-gradient(135deg, var(--accent-soft), var(--surface)); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px 14px; }
+.hero h1 { font-size: 28px; }
+.tries a { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.stats.big b { font-size: 26px; color: var(--accent); }
+@media (max-width: 720px) { .gsearch { order: 4; flex: 1 1 100%; margin-left: 0; } .hero { padding: 16px; } .hero h1 { font-size: 22px; } }
+/* seats half-circle and highlights */
+.hemirow { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.hemi svg { width: min(100%, 360px); display: block; }
+.hemi .hn { font-size: 20px; font-weight: 700; fill: var(--text); }
+.hemi .hs { font-size: 9px; fill: var(--muted); }
+.hemilegend { flex: 1 1 220px; }
+.hl { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
+.hl > div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px 8px; }
+.hl h3 { font-size: 15px; margin: 10px 0 6px; }
+.hl ol { margin: 0; padding-left: 20px; }
+.hl li { margin: 5px 0; }
+.hl li .small { display: block; color: var(--muted); }
+@media (max-width: 720px) { .hl { grid-template-columns: 1fr; } }
+/* party page */
+.phead { display: flex; gap: 16px; align-items: center; margin: 6px 0 10px; }
+.phead h1 { margin: 0; font-size: 30px; }
+.phead p { margin: 2px 0; }
+.pchart { width: 100%; max-width: 760px; display: block; }
+.pchart .pv { font-size: 10px; fill: var(--text); }
+.pchart .py { font-size: 10px; fill: var(--muted); }
+.pchart .pax { stroke: var(--line); }
+.pchart a:hover rect { opacity: .75; }

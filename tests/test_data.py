@@ -2,6 +2,7 @@
 
 import glob
 import json
+import re
 import os
 import unittest
 
@@ -83,6 +84,34 @@ class Reference(unittest.TestCase):
         self.assertEqual(len(pc["ls-2024"]["w"]), 543 - 14 - 5)
         up = [w for w in pc["ls-2024"]["w"] if w[2] == "Uttar Pradesh"]
         self.assertEqual(sum(1 for w in up if w[1] == "SP"), 37)
+
+    def test_search_index(self):
+        """search.json lists every Lok Sabha and assembly constituency once per election."""
+        s = json.load(open(os.path.join(model.DATA_DIR, "search.json"), encoding="utf-8"))
+        index = json.load(open(os.path.join(model.DATA_DIR, "index.json"), encoding="utf-8"))["elections"]
+        want = {e["id"]: len(load(e["id"])["constituencies"]) for e in index if e["type"] != "local"}
+        self.assertEqual(set(s["e"]), set(want))
+        count = {}
+        for name, state, kind, rows in s["s"]:
+            self.assertIn(kind, ("ls", "ae"))
+            for r in rows:
+                count[s["e"][r[0]]] = count.get(s["e"][r[0]], 0) + 1
+        for eid, n in want.items():
+            self.assertEqual(count.get(eid), n, eid)
+        self.assertEqual(s["p"]["BJP"], "Bharatiya Janata Party")
+        wayanad = [r for name, state, kind, rows in s["s"] if name == "Wayanad" and kind == "ls" for r in rows if s["e"][r[0]] == "ls-2024"]
+        self.assertEqual(wayanad[0][3], "INC")
+
+    def test_symbols(self):
+        """Every party symbol points at a drawn icon, and its first year is a real year."""
+        src = open(os.path.join(model.DATA_DIR, "..", "symbols.js"), encoding="utf-8").read()
+        icons = json.loads(re.search(r"const SYMBOL_ICONS = (\{.*?\});", src, re.S).group(1))
+        parties = json.loads(re.search(r"const PARTY_SYMBOLS = (\{.*?\});", src, re.S).group(1))
+        self.assertGreater(len(parties), 30)
+        for p, (icon, name, year) in parties.items():
+            self.assertIn(icon, icons, p)
+            self.assertTrue(name)
+            self.assertTrue(1951 <= year <= 2030, p)
 
     def test_alliance_lists(self):
         al = json.load(open(os.path.join(model.DATA_DIR, "reference", "alliances.json"), encoding="utf-8"))

@@ -69,11 +69,28 @@ function setNav(which) {
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === which));
 }
 
-const dot = (p) => '<i style="background:' + color(p) + '"></i>';
+// Party symbols (site/symbols.js): a small badge in the party's colour. A party gets its symbol
+// from the year it started using it; views that show one election set symYear to that year.
+let symYear = 9999;
+function lightColour(c) {
+  const m = /^#(..)(..)(..)$/.exec(c);
+  if (!m) return false;
+  const [r, g, b] = m.slice(1).map((h) => parseInt(h, 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170;
+}
+function sym(p, year, cls) {
+  const s = typeof PARTY_SYMBOLS !== "undefined" && PARTY_SYMBOLS[p];
+  if (!s || (year == null ? symYear : year) < s[2]) return null;
+  const c = color(p);
+  return '<svg class="' + (cls || "sym") + '" viewBox="0 0 24 24" role="img" aria-label="' + esc(p + " symbol: " + s[1]) + '"><title>' + esc(p + ": " + s[1]) + "</title>" +
+    '<circle cx="12" cy="12" r="12" fill="' + c + '"/><g transform="translate(4.8 4.8) scale(.6)" fill="' + (lightColour(c) ? "#1d1d1b" : "#fff") + '" color="' + (lightColour(c) ? "#1d1d1b" : "#fff") + '">' +
+    SYMBOL_ICONS[s[0]] + "</g></svg>";
+}
+const dot = (p, year) => sym(p, year) || '<i style="background:' + color(p) + '"></i>';
 const swatch = (c) => '<i class="sw" style="background:' + c + '"></i>';
-function chips(top, max = 4) {
+function chips(top, max = 4, year) {
   return '<div class="chips">' + (top || []).slice(0, max).map((p) =>
-    '<span class="chip">' + dot(p.party) + esc(p.party) + " " +
+    '<span class="chip">' + dot(p.party, year) + esc(p.party) + " " +
     (p.won || 0) + (p.leading ? "+" + p.leading : "") + (p.vote_share != null ? " · " + p.vote_share.toFixed(1) + "%" : "") +
     "</span>").join("") + "</div>";
 }
@@ -84,7 +101,7 @@ function card(e, href) {
     : fmt(e.seats) + " seats" + (e.turnout ? " · turnout " + e.turnout.toFixed(1) + "%" : "");
   return '<a class="card" href="' + (href || "#/e/" + enc(e.id)) + '">' +
     '<div class="t">' + esc(e.title) + (e.status !== "final" ? '<span class="badge counting">counting</span>' : "") + "</div>" +
-    '<div class="meta">' + meta + "</div>" + chips(e.top) + "</a>";
+    '<div class="meta">' + meta + "</div>" + chips(e.top, 4, e.year) + "</a>";
 }
 
 // ---------- home: maps of India ----------
@@ -175,8 +192,23 @@ async function viewHome() {
   const asOf = new Date(gov.as_of + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const firstEra = al.eras[0].from;
 
+  const recent = idx.elections.filter((e) => e.type !== "local").sort((a, b) => b.year - a.year || b.seats - a.seats).slice(0, 6);
+  const cands = idx.elections.reduce((n, e) => n + (e.candidates || 0), 0);
+  const contests = idx.elections.reduce((n, e) => n + (e.type === "local" ? 0 : e.seats || 0), 0);
+  const tries = ["Karnataka 2023 BJP", "Wayanad", "Rahul Gandhi", "Lok Sabha 2024 Uttar Pradesh", "Trinamool", "Kerala 1957"];
   $app.innerHTML =
-    "<h1>India on the map</h1>" +
+    '<section class="hero"><h1>Every Indian election result, seat by seat</h1>' +
+    '<p class="muted">Lok Sabha from 1951, ' + idx.counts.assembly + " state assembly elections and Kerala's local bodies. Type a seat, a candidate, a party, a state or a year.</p>" +
+    '<div class="bigsearch"><input type="search" id="hq" autocomplete="off" placeholder="Try: Karnataka 2023 BJP, Wayanad or Rahul Gandhi" aria-label="Search elections"><div class="sugg" id="hsugg" hidden></div></div>' +
+    '<p class="tries small">Try ' + tries.map((t) => '<a href="#/search?q=' + enc(t) + '">' + esc(t) + "</a>").join(" ") + "</p>" +
+    '<div class="stats big">' +
+    "<div><b>" + fmt(idx.elections.length) + "</b><span>elections</span></div>" +
+    "<div><b>" + fmt(contests) + "</b><span>seat contests</span></div>" +
+    "<div><b>" + fmt(cands) + "</b><span>candidates</span></div>" +
+    "<div><b>1951–" + maxYear + "</b><span>years covered</span></div></div></section>" +
+    "<h2>Latest results</h2>" +
+    '<div class="grid">' + recent.map((e) => card(e)).join("") + "</div>" +
+    "<h2>India on the map</h2>" +
     '<p class="muted small" id="maptext"></p>' +
     '<div class="tabs" id="mtype">' + Object.entries(MAP_TYPES).map(([k, v]) => '<button data-t="' + k + '">' + v + "</button>").join("") + "</div>" +
     '<div class="tabs" id="mode"><button data-mode="party">By party</button><button data-mode="alliance">By alliance</button></div>' +
@@ -194,6 +226,7 @@ async function viewHome() {
     '<div class="grid">' + local.map((e) => card(e)).join("") + "</div>" +
     '<p class="more"><a href="#/all">Browse all ' + idx.elections.length + " elections</a></p>";
 
+  attachSearch(document.getElementById("hq"), document.getElementById("hsugg"));
   document.getElementById("map").innerHTML =
     '<svg viewBox="' + esc(map.viewBox) + '" role="img" aria-label="Map of India">' +
     '<g id="gst">' + map.states.map((s) => '<path tabindex="0" data-name="' + esc(s.name) + '" d="' + s.d + '"><title>' + esc(s.name) + "</title></path>").join("") + "</g>" +
@@ -222,6 +255,7 @@ async function viewHome() {
   // Work out every area's colour key and details for the current settings.
   function compute() {
     const { type, by, year } = homeState;
+    symYear = type === "gov" ? 9999 : year;
     const era = eraFor(al, year);
     const useAlliance = by === "alliance" && (type === "gov" || era);
     current = new Map();
@@ -495,13 +529,13 @@ async function viewList() {
 }
 
 // ---------- shared pieces for an election ----------
-function partyTable(summary, parties, limit) {
+function partyTable(summary, parties, limit, seatHref) {
   const rows = summary.parties;
   const counting = rows.some((p) => p.leading);
   const max = Math.max(...rows.map((p) => p.vote_share || 0), 1);
   const body = rows.slice(0, limit).map((p) =>
-    "<tr><td><b>" + esc(p.party) + '</b> <span class="small muted hide-sm">' + esc(parties[p.party] && parties[p.party] !== p.party ? parties[p.party] : "") + "</span></td>" +
-    '<td class="n">' + p.won + "</td>" + (counting ? '<td class="n">' + (p.leading || 0) + "</td>" : "") +
+    "<tr><td>" + dot(p.party) + (p.party === "IND" || p.party === "OTH" ? "<b>" + esc(p.party) + "</b>" : '<a href="#/p/' + enc(p.party) + '"><b>' + esc(p.party) + "</b></a>") + ' <span class="small muted hide-sm">' + esc(parties[p.party] && parties[p.party] !== p.party ? parties[p.party] : "") + "</span></td>" +
+    '<td class="n">' + (seatHref && p.won ? '<a href="' + seatHref(p.party) + '" title="Show the seats ' + esc(p.party) + ' won">' + p.won + "</a>" : p.won) + "</td>" + (counting ? '<td class="n">' + (p.leading || 0) + "</td>" : "") +
     '<td class="n hide-sm">' + fmt(p.contested) + '</td><td class="n">' + fmt(p.votes) + '</td><td class="n">' + pct(p.vote_share) + "</td>" +
     '<td class="barcell hide-sm"><div class="bar" style="width:' + (100 * (p.vote_share || 0) / max) + "%;background:" + color(p.party) + '"></div></td></tr>').join("");
   return '<div class="tablewrap"><table><thead><tr><th>Party</th><th class="n">Won</th>' + (counting ? '<th class="n">Leading</th>' : "") +
@@ -539,13 +573,64 @@ function stateTable(el, id, top = 3) {
     }).join("") + "</tbody></table></div>";
 }
 
+// Seats as a half-circle of dots, largest party on the left.
+function hemicycle(parties, total, majority) {
+  const list = parties.map((p) => [p.party, (p.won || 0) + (p.leading || 0)]).filter((x) => x[1] > 0);
+  const n = list.reduce((a, x) => a + x[1], 0);
+  if (!n || n > 800) return "";
+  const rows = Math.max(1, Math.min(12, Math.round(Math.sqrt(n / 5))));
+  const R = 100, r0 = rows === 1 ? R : R * 0.42;
+  const radii = Array.from({ length: rows }, (_, i) => (rows === 1 ? R : r0 + (R - r0) * i / (rows - 1)));
+  const sumR = radii.reduce((a, r) => a + r, 0);
+  let left = n;
+  const counts = radii.map((r, i) => { const k = i === rows - 1 ? left : Math.round(n * r / sumR); left -= k; return k; });
+  const pts = [];
+  radii.forEach((r, i) => {
+    const k = counts[i];
+    for (let m = 0; m < k; m++) {
+      const a = k === 1 ? Math.PI / 2 : Math.PI - (Math.PI * m) / (k - 1);
+      pts.push([a, r, 110 + r * Math.cos(a), 106 - r * Math.sin(a)]);
+    }
+  });
+  pts.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  const size = Math.min(4.2, (R - r0) / Math.max(rows - 1, 1) * 0.42 || 4.2, (Math.PI * R) / Math.max(counts[rows - 1], 1) * 0.42);
+  let i = 0, dots = "";
+  for (const [party, k] of list) {
+    dots += '<g fill="' + color(party) + '"><title>' + esc(party + ": " + k) + "</title>";
+    for (let j = 0; j < k; j++, i++) dots += '<circle cx="' + pts[i][2].toFixed(1) + '" cy="' + pts[i][3].toFixed(1) + '" r="' + size.toFixed(2) + '"/>';
+    dots += "</g>";
+  }
+  return '<div class="hemi"><svg viewBox="0 0 220 114" role="img" aria-label="Seats by party">' + dots +
+    '<text x="110" y="96" text-anchor="middle" class="hn">' + fmt(n) + "</text>" +
+    (majority ? '<text x="110" y="110" text-anchor="middle" class="hs">majority ' + majority + "</text>" : "") + "</svg></div>";
+}
+
+// Closest contests and biggest wins among a set of seats.
+function highlights(id, cons) {
+  const rows = [];
+  for (const c of cons) {
+    const { w, ru, margin } = winnerOf(c);
+    if (!w || !ru || margin == null || w[3] == null || ru[3] == null) continue;
+    rows.push({ c, w, ru, margin, gap: w[3] - ru[3] });
+  }
+  if (rows.length < 6) return "";
+  const li = (r) => '<li><a href="#/e/' + enc(id) + "/c/" + enc(r.c.state) + "/" + r.c.no + "/" + enc(r.c.name) + '">' + esc(r.c.name) + "</a> " +
+    dot(r.w[1]) + '<span class="small">' + esc(r.w[0]) + " (" + esc(r.w[1]) + ") beat " + esc(r.ru[0]) + " (" + esc(r.ru[1]) + ") by <b>" + fmt(r.margin) + "</b> votes, " + r.gap.toFixed(r.gap < 1 ? 2 : 1) + " points of vote share</span></li>";
+  const close = rows.slice().sort((a, b) => a.margin - b.margin).slice(0, 5);
+  const big = rows.slice().sort((a, b) => b.gap - a.gap).slice(0, 5);
+  return '<div class="hl"><div><h3>Closest contests</h3><ol>' + close.map(li).join("") + "</ol></div>" +
+    "<div><h3>Biggest wins</h3><ol>" + big.map(li).join("") + "</ol></div></div>";
+}
+
 // ---------- one election ----------
 async function viewElection(id, params) {
   setNav("results");
   $app.innerHTML = '<p class="muted">Loading ' + esc(id) + "…</p>";
   const el = await loadElection(id);
+  symYear = el.year;
   if (el.type === "local") return viewLocal(el, params);
   const isLS = el.type === "lok_sabha";
+  let party = params.get("p") || "";
   let st = isLS && params.get("s") && el.by_state[params.get("s")] ? params.get("s") : "";
   let wise = isLS && !st && params.get("view") === "states";
   let q = params.get("q") || "";
@@ -564,7 +649,7 @@ async function viewElection(id, params) {
       '<select id="st"><option value="">One state…</option>' + Object.keys(el.by_state).sort().map((s) => "<option" + (s === st ? " selected" : "") + ">" + esc(s) + "</option>").join("") + "</select></div>" : "") +
     '<p class="small" id="links"></p>' +
     '<div id="summary"></div>' +
-    '<div id="conswrap"><h2>Constituencies</h2>' +
+    '<div id="conswrap"><h2 id="consh">Constituencies</h2><div id="pfilter"></div>' +
     '<div class="controls"><input type="search" id="cq" placeholder="Search a seat, candidate or party"></div>' +
     '<div id="cons"></div></div>';
 
@@ -573,7 +658,7 @@ async function viewElection(id, params) {
   cq.addEventListener("input", () => { q = cq.value; shown = 100; drawCons(); });
   if (isLS) {
     const go = () => {
-      history.replaceState(null, "", "#/e/" + enc(id) + (st ? "?s=" + enc(st) : wise ? "?view=states" : ""));
+      history.replaceState(null, "", "#/e/" + enc(id) + (st ? "?s=" + enc(st) + (party ? "&p=" + enc(party) : "") : wise ? "?view=states" : party ? "?p=" + enc(party) : ""));
       partyLimit = 15; shown = 100; drawSummary(); drawCons();
     };
     document.getElementById("st").addEventListener("input", (e) => { st = e.target.value; wise = false; go(); });
@@ -596,12 +681,15 @@ async function viewElection(id, params) {
       "<div><b>" + fmt(s.valid_votes) + "</b><span>valid votes</span></div>" +
       "<div><b>" + fmt(seatsCands) + "</b><span>candidates</span></div>" +
       (s.nota_votes ? "<div><b>" + fmt(s.nota_votes) + "</b><span>NOTA votes</span></div>" : "") +
-      "</div>" + seatBar(s.parties, s.seats);
+      "</div>" + '<div class="hemirow">' + hemicycle(s.parties, s.seats, st ? null : Math.floor(s.seats / 2) + 1) +
+      '<div class="hemilegend chips">' + s.parties.filter((p) => p.won || p.leading).slice(0, 12).map((p) =>
+        '<span class="chip">' + dot(p.party) + esc(p.party) + " " + (p.won + (p.leading || 0)) + "</span>").join("") + "</div></div>" + seatBar(s.parties, s.seats);
     if (wise) {
       html += "<h2>Result by state</h2>" + stateTable(el, id, 5);
     } else {
-      html += "<h2>Parties" + (st ? " in " + esc(st) : isLS ? ", all of India" : "") + "</h2>" + partyTable(s, el.parties || {}, partyLimit) +
+      html += "<h2>Parties" + (st ? " in " + esc(st) : isLS ? ", all of India" : "") + "</h2>" + partyTable(s, el.parties || {}, partyLimit, (p) => "#/e/" + enc(id) + "?" + (st ? "s=" + enc(st) + "&" : "") + "p=" + enc(p)) +
         (s.parties.length > partyLimit ? '<div class="more"><button id="allp">Show all ' + s.parties.length + " parties</button></div>" : "");
+      html += highlights(id, st ? el.constituencies.filter((c) => c.state === st) : el.constituencies);
       if (isLS && !st) html += '<h2>Result by state</h2><p class="small muted">Tap a state to see its seats and parties.</p>' + stateTable(el, id);
       if (isLS && st) html += '<p class="small"><a href="#/e/' + enc(id) + '">See the all-India result</a> · <a href="#/s/' + enc(st) + '">Other elections in ' + esc(st) + "</a></p>";
     }
@@ -613,8 +701,13 @@ async function viewElection(id, params) {
 
   function drawCons() {
     const ql = q.trim().toLowerCase();
+    const pf = document.getElementById("pfilter");
+    pf.innerHTML = party ? '<p class="note">Showing the seats won by ' + dot(party) + "<b>" + esc(party) + "</b>" + (el.parties && el.parties[party] && el.parties[party] !== party ? " (" + esc(el.parties[party]) + ")" : "") +
+      ' <button id="pclear" type="button">Show all seats</button> <a href="#/p/' + enc(party) + '">More about ' + esc(party) + "</a></p>" : "";
+    if (party) document.getElementById("pclear").onclick = () => { party = ""; drawCons(); history.replaceState(null, "", "#/e/" + enc(id) + (st ? "?s=" + enc(st) : "")); };
     const rows = el.constituencies.filter((c) => {
       if (st && c.state !== st) return false;
+      if (party) { const w = winnerOf(c).w; if (!w || w[1] !== party) return false; }
       if (!ql) return true;
       const hay = (c.no + " " + c.name + " " + c.state + " " + c.candidates.map((k) => k[0] + " " + k[1]).join(" ")).toLowerCase();
       return ql.split(/\s+/).every((w) => hay.includes(w));
@@ -640,6 +733,7 @@ async function viewElection(id, params) {
   }
   drawSummary();
   drawCons();
+  if (party) setTimeout(() => document.getElementById("consh").scrollIntoView(), 0);
 }
 
 // ---------- local body election ----------
@@ -704,6 +798,7 @@ function viewLocal(el, params) {
 async function viewBody(id, code) {
   setNav("results");
   const el = await loadElection(id);
+  symYear = el.year;
   const b = (el.bodies || []).find((x) => x.code === code);
   if (!b) { $app.innerHTML = '<p>Local body not found. <a href="#/e/' + enc(id) + '">Back</a></p>'; return; }
   const fronts = el.summary.fronts.map((f) => f.party);
@@ -724,6 +819,7 @@ async function viewBody(id, code) {
 async function viewSeat(id, state, no, name) {
   setNav("results");
   const el = await loadElection(id);
+  symYear = el.year;
   const con = el.constituencies.find((c) => c.state === state && c.no === no && (!name || c.name === name)) ||
     el.constituencies.find((c) => c.state === state && c.no === no);
   if (!con) { $app.innerHTML = '<p>Seat not found. <a href="#/e/' + enc(id) + '">Back to ' + esc(el.title) + "</a></p>"; return; }
@@ -742,7 +838,7 @@ async function viewSeat(id, state, no, name) {
     "<div><b>" + (con.turnout != null ? con.turnout.toFixed(2) + "%" : "–") + "</b><span>turnout</span></div>" +
     "<div><b>" + (margin != null ? fmt(margin) : "–") + "</b><span>winning margin</span></div></div>" +
     '<div class="tablewrap"><table><thead><tr><th>Candidate</th><th>Party</th><th class="n">Votes</th><th class="n">Share</th><th class="hide-sm"></th></tr></thead><tbody>' +
-    con.candidates.map((c) => '<tr class="' + (c[4] ? "won" : "") + '"><td>' + esc(c[0]) + (c[4] ? " ✓" : "") + "</td><td>" + esc(c[1]) +
+    con.candidates.map((c) => '<tr class="' + (c[4] ? "won" : "") + '"><td>' + esc(c[0]) + (c[4] ? " ✓" : "") + "</td><td>" + (c[1] === "NOTA" ? "" : dot(c[1])) + (c[1] === "NOTA" || c[1] === "IND" ? esc(c[1]) : '<a href="#/p/' + enc(c[1]) + '">' + esc(c[1]) + "</a>") +
       (parties[c[1]] && parties[c[1]] !== c[1] ? '<div class="small muted hide-sm">' + esc(parties[c[1]]) + "</div>" : "") + "</td>" +
       '<td class="n">' + fmt(c[2]) + '</td><td class="n">' + (c[1] === "NOTA" ? "–" : pct(c[3])) + "</td>" +
       '<td class="barcell hide-sm"><div class="bar" style="width:' + (100 * (c[3] || 0) / max) + "%;background:" + color(c[1]) + '"></div></td></tr>').join("") +
@@ -946,7 +1042,7 @@ async function viewCompare(params) {
       rows.map((r) => (r.group
         ? '<tr class="alli"><td>' + swatch(r.col) + "<b>" + esc(r.label) + '</b><div class="small muted">alliance, votes added seat by seat</div></td>' + views.map((v) => cell(v, r.members, false, r.gi)).join("") + "</tr>" +
           r.members.map((m) => '<tr class="sub"><td>' + dot(m) + esc(m) + "</td>" + views.map((v) => cell(v, [m], true)).join("") + "</tr>").join("")
-        : "<tr><td>" + swatch(r.col) + "<b>" + esc(r.label) + "</b></td>" + views.map((v) => cell(v, r.members)).join("") + "</tr>")).join("") +
+        : "<tr><td>" + (sym(r.label) || swatch(r.col)) + '<a href="#/p/' + enc(r.label) + '"><b>' + esc(r.label) + "</b></a></td>" + views.map((v) => cell(v, r.members)).join("") + "</tr>")).join("") +
       "</tbody></table></div>" +
       '<div class="addally" id="cgroups"></div>';
     const fronted = views.filter((v) => v.kind === "local");
@@ -1000,20 +1096,21 @@ async function viewCompare(params) {
 function projectSeat(con, groupOf) {
   const real = con.candidates.filter((c) => c[1] !== "NOTA");
   const actual = real.find((c) => c[4]) || real.slice().sort((a, b) => (b[2] ?? -1) - (a[2] ?? -1))[0];
-  const before = actual ? { label: actual[1], g: groupOf(actual[1]) } : null;
+  const before = actual ? { label: actual[1], g: groupOf(actual[1]), name: actual[0], v: actual[2] } : null;
   // Uncontested seats and seats without vote counts keep their real winner.
   if (!actual || real.every((c) => c[2] == null)) return { before, after: before, flipped: false };
   const tally = new Map();
   real.forEach((c, i) => {
     const g = groupOf(c[1]);
     const key = g != null ? "g" + g : "c" + i;
-    const t = tally.get(key) || { label: g != null ? null : c[1], g, v: 0 };
+    const t = tally.get(key) || { label: g != null ? null : c[1], g, v: 0, c: [] };
     t.v += c[2] || 0;
+    t.c.push(c);
     tally.set(key, t);
   });
   const sorted = [...tally.values()].sort((a, b) => b.v - a.v);
   const top = sorted[0];
-  const after = { label: top.label, g: top.g, v: top.v, margin: sorted[1] ? top.v - sorted[1].v : null };
+  const after = { label: top.label, g: top.g, v: top.v, c: top.c, margin: sorted[1] ? top.v - sorted[1].v : null };
   const same = before.g != null ? after.g === before.g : after.g == null && after.label === before.label;
   return { before, after, flipped: !same };
 }
@@ -1056,6 +1153,7 @@ async function viewAlliance(params) {
 
   // The result as it really happened, before any alliance.
   function drawActual() {
+    symYear = el.year;
     const s = scopeSummary();
     const won = s.parties.filter((p) => p.won || p.leading);
     const rest = s.parties.filter((p) => !(p.won || p.leading));
@@ -1167,8 +1265,12 @@ async function viewAlliance(params) {
         flipped.sort((a, b) => a.c.state.localeCompare(b.c.state) || a.c.no - b.c.no).map((r) =>
           '<tr><td><a href="#/e/' + enc(id) + "/c/" + enc(r.c.state) + "/" + r.c.no + "/" + enc(r.c.name) + '">' + esc(r.c.name) + "</a>" +
           (el.type === "lok_sabha" && !st ? '<div class="small muted">' + esc(r.c.state) + "</div>" : "") + "</td>" +
-          '<td><span class="chip">' + dot(r.before.label) + esc(r.before.label) + "</span></td>" +
-          '<td><span class="chip"><i style="background:' + colorOf(r.after) + '"></i>' + esc(label(r.after)) + '</span></td><td class="n">' + fmt(r.after.margin) + "</td></tr>").join("") +
+          '<td><span class="chip">' + dot(r.before.label) + esc(r.before.label) + "</span>" +
+          '<div class="small">' + esc(r.before.name) + (r.before.v != null ? ', <span class="muted">' + fmt(r.before.v) + " votes</span>" : "") + "</div></td>" +
+          '<td><span class="chip"><i style="background:' + colorOf(r.after) + '"></i>' + esc(label(r.after)) + "</span>" +
+          '<div class="small">' + (r.after.c || []).map((k) => dot(k[1]) + esc(k[0]) + ' <span class="muted">' + fmt(k[2]) + "</span>").join("<br>") +
+          ((r.after.c || []).length > 1 ? '<br><span class="muted">together ' + fmt(r.after.v) + " votes</span>" : "") + "</div></td>" +
+          '<td class="n">' + fmt(r.after.margin) + "</td></tr>").join("") +
         "</tbody></table></div>" : '<p class="muted">No seat changes hands.</p>');
     box.innerHTML = html;
   }
@@ -1218,6 +1320,8 @@ async function viewAbout() {
     "State borders are today's; where a state was part of another, such as Telangana of Andhra Pradesh before 2014, its area shows that state's result. " +
     "Alliance colours from 1998 use a list of the main national alliances at each general election (NDA, UPA, INDIA) written for this site. It is approximate: tie-ups differed by state, and parties switched between elections. " +
     'State and seat boundaries are from <a href="' + esc(map.source.url) + '">' + esc(map.source.name) + "</a>, simplified for the web.</p>" +
+    "<p><b>Party symbols</b> are simple icons drawn for this site to stand for each party's election symbol, shown from the year the party started using it. They are not the Election Commission's artwork. Parties without one show a coloured dot.</p>" +
+    "<p><b>Search</b> works from a list of every Lok Sabha and assembly seat with its winner and runner-up in each election, so it finds candidates who won or came second. Short party names were sometimes reused by different parties over the years; a party page uses the full name under which the short name won the most seats.</p>" +
     "<p><b>Vote share</b> is each party's votes over valid votes as ECI defines them, which leaves out NOTA. Newspapers often include NOTA in the base, so their figures run slightly lower.</p>" +
     "<p><b>Alliance addition</b> adds up the votes parties really got in each seat. It shows what simple arithmetic gives, not what a real alliance would have won. An alliance added in Compare works the same way in each election it compares; in local body polls, which have no votes in the source, it adds up the seats its parties won.</p>" +
     "<p><b>Counting-day figures</b> are what Returning Officers enter while counting. ECI's final figures come later in Form-20 and its statistical report.</p>" +
@@ -1246,10 +1350,16 @@ function setupTheme() {
   label();
 }
 setupTheme();
+// The search box in the header.
+(function () {
+  const input = document.getElementById("gq"), box = document.getElementById("gsugg");
+  if (input && box) attachSearch(input, box);
+})();
 
 // ---------- router ----------
 async function route() {
   const hash = location.hash.replace(/^#/, "") || "/";
+  symYear = 9999;
   const [path, qs] = hash.split("?");
   const params = new URLSearchParams(qs || "");
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
@@ -1263,6 +1373,8 @@ async function route() {
     else if (parts[0] === "alliance") await viewAlliance(params);
     else if (parts[0] === "upcoming") await viewUpcoming();
     else if (parts[0] === "about") await viewAbout();
+    else if (parts[0] === "search") await viewSearch(params);
+    else if (parts[0] === "p" && parts[1]) await viewParty(parts[1]);
     else await viewHome();
   } catch (e) {
     $app.innerHTML = '<p>Something went wrong loading this page: ' + esc(e.message) + '</p><p><a href="#/">Back to the map</a></p>' +

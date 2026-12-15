@@ -23,14 +23,47 @@ def _won(parties):
     return out
 
 
+def _search_rows(el, kind, seats):
+    """Add each seat of an election, with its winner and runner-up, to the search index."""
+    for c in el["constituencies"]:
+        real = [x for x in c["candidates"] if x[1] != "NOTA"]
+        w = next((x for x in real if x[4]), None) or (real[0] if real else None)
+        ru = next((x for x in real if x is not w), None)
+        key = (kind, c["state"], c["name"].lower())
+        row = seats.setdefault(key, [c["name"], c["state"], kind, []])
+        row[3].append([el["id"], c["no"], w[0] if w else "", w[1] if w else "", ru[0] if ru else "", ru[1] if ru else ""])
+
+
+def write_search(found, names):
+    """site/data/search.json: every seat with its winner and runner-up in each election, and party names."""
+    ids = sorted({r[0] for s in found.values() for r in s[3]})
+    pos = {k: i for i, k in enumerate(ids)}
+    out_seats = []
+    for name, state, kind, rows in found.values():
+        out_seats.append([name, state, kind, [[pos[r[0]]] + r[1:] for r in rows]])
+    with open(os.path.join(model.DATA_DIR, "search.json"), "w", encoding="utf-8") as f:
+        json.dump({"e": ids, "s": out_seats, "p": dict(sorted(names.items()))}, f, ensure_ascii=False, separators=(",", ":"))
+    print("search.json: %d seats, %d parties" % (len(out_seats), len(names)))
+
+
 def main():
     rows = []
     history = {"lok_sabha": [], "assembly": []}
+    found, names = {}, {}
     for path in sorted(glob.glob(os.path.join(model.ELECTIONS_DIR, "*.json"))):
         with open(path, encoding="utf-8") as f:
             el = json.load(f)
         s = el["summary"]
         local = el["type"] == "local"
+        if not local:
+            _search_rows(el, "ls" if el["type"] == "lok_sabha" else "ae", found)
+            won = {p["party"]: p["won"] for p in s["parties"]}
+            for k, v in (el.get("parties") or {}).items():
+                # Some short names were reused by different parties over the years; keep the
+                # full name under which the short name won the most seats, then the latest.
+                t = names.setdefault(k, {}).setdefault(v, [0, 0])
+                t[0] += won.get(k, 0)
+                t[1] = max(t[1], el["year"])
         top = s["fronts"] if local else s["parties"]
         if el["type"] == "lok_sabha":
             history["lok_sabha"].append({
@@ -78,6 +111,7 @@ def main():
     with open(os.path.join(model.DATA_DIR, "reference", "map-history.json"), "w", encoding="utf-8") as f:
         json.dump(history, f, ensure_ascii=False, separators=(",", ":"))
     print("map-history.json: %d Lok Sabha, %d assembly" % (len(history["lok_sabha"]), len(history["assembly"])))
+    write_search(found, {k: max(v.items(), key=lambda kv: kv[1])[0] for k, v in names.items()})
     from .build_seat_maps import write_results
     write_results()
     return 0
