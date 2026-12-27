@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>India Election Results</title>
+<meta name="description" content="Who governs each Indian state, and constituency-level results and vote share for Lok Sabha, assembly and Kerala local body elections, with comparisons and alliance what-ifs.">
+<link rel="stylesheet" href="style.css">
+<script>try { var t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a href="#/" class="brand">India Election Results</a>
+    <nav class="main">
+      <a href="#/" data-nav="results">Election Results</a>
+      <a href="#/compare" data-nav="compare">Compare</a>
+      <a href="#/alliance" data-nav="alliance">Alliance addition</a>
+    </nav>
+    <div class="gsearch" role="search"><input type="search" id="gq" autocomplete="off" placeholder="Search seats, candidates, parties, years" aria-label="Search"><div class="sugg" id="gsugg" hidden></div></div>
+    <nav class="minor">
+      <a href="#/upcoming" data-nav="upcoming">Upcoming</a>
+      <a href="#/about" data-nav="about">About</a>
+      <button id="theme" type="button" aria-label="Switch between light and dark">◐</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="app"><p class="muted">Loading…</p></main>
+<footer class="wrap muted">
+  Results from the Election Commission of India, via the open dataset
+  <a href="https://github.com/sameerumralkar/india-lok-sabha-results">sameerumralkar/india-lok-sabha-results</a>.
+  Kerala local body results from the Kerala State Election Commission, via
+  <a href="https://github.com/Farzzn/ElectionDataScapping">Farzzn/ElectionDataScapping</a>.
+  Party symbols are simple icons drawn for this site, not the Election Commission's artwork.
+  Map boundaries from <a href="https://github.com/datta07/INDIAN-SHAPEFILES">datta07/INDIAN-SHAPEFILES</a>.
+  Vote share is over valid votes, which leaves out NOTA. <a href="#/about">More about the data</a>.
+</footer>
+<script src="symbols.js"></script>
+<script src="search.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

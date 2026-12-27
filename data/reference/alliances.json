@@ -1,0 +1,293 @@
+{
+ "note": "Main national pre-poll alliances at each general election, by their best-known member parties. This is an approximation written for this site: tie-ups differed from state to state, and some parties joined or left between elections. A year uses the most recent list that starts on or before it. Years before 1998 have no national alliance here.",
+ "eras": [
+  {
+   "from": 1998,
+   "label": "1998 general election",
+   "alliances": {
+    "NDA": [
+     "BJP",
+     "SAP",
+     "SAD",
+     "SHS",
+     "ADMK",
+     "BJD",
+     "AITC",
+     "LS",
+     "HVP",
+     "PMK",
+     "MDMK",
+     "HLD(R)",
+     "TRC"
+    ]
+   }
+  },
+  {
+   "from": 1999,
+   "label": "1999 general election",
+   "alliances": {
+    "NDA": [
+     "BJP",
+     "JD(U)",
+     "TDP",
+     "SHS",
+     "DMK",
+     "BJD",
+     "AITC",
+     "PMK",
+     "MDMK",
+     "SAD",
+     "INLD",
+     "HVC",
+     "MADMK",
+     "MSCP",
+     "SDF"
+    ]
+   }
+  },
+  {
+   "from": 2004,
+   "label": "2004 general election",
+   "alliances": {
+    "NDA": [
+     "BJP",
+     "SHS",
+     "JD(U)",
+     "TDP",
+     "BJD",
+     "SAD",
+     "AITC",
+     "ADMK",
+     "MNF",
+     "NPF",
+     "IFDP"
+    ],
+    "UPA": [
+     "INC",
+     "DMK",
+     "RJD",
+     "NCP",
+     "PMK",
+     "MDMK",
+     "LJNSP",
+     "JMM",
+     "TRS",
+     "IUML",
+     "RPI(A)",
+     "JKPDP",
+     "KEC"
+    ]
+   }
+  },
+  {
+   "from": 2009,
+   "label": "2009 general election",
+   "alliances": {
+    "NDA": [
+     "BJP",
+     "JD(U)",
+     "SHS",
+     "SAD",
+     "RLD",
+     "AGP",
+     "INLD",
+     "NPF"
+    ],
+    "UPA": [
+     "INC",
+     "AITC",
+     "DMK",
+     "NCP",
+     "JMM",
+     "IUML",
+     "KEC(M)",
+     "VCK",
+     "JKN",
+     "RPI(A)"
+    ]
+   }
+  },
+  {
+   "from": 2014,
+   "label": "2014 general election",
+   "alliances": {
+    "NDA": [
+     "BJP",
+     "SHS",
+     "TDP",
+     "LJP",
+     "SAD",
+     "BLSP",
+     "AD",
+     "SWP",
+     "NPEP",
+     "NPF",
+     "AINRC",
+     "PMK",
+     "MDMK",
+     "DMDK",
+     "NDPP"
+    ],
+    "UPA": [
+     "INC",
+     "NCP",
+     "RJD",
+     "JMM",
+     "IUML",
+     "KEC(M)",
+     "RSP",
+     "RLD",
+     "JKN"
+    ]
+   }
+  },
+  {
+   "from": 2019,
+   "label": "2019 general election",
+   "alliances": {
+    "NDA": [
+     "BJP",
+     "SHS",
+     "JD(U)",
+     "LJP",
+     "SAD",
+     "ADAL",
+     "AJSUP",
+     "ADMK",
+     "PMK",
+     "NDPP",
+     "RLTP",
+     "AINRC",
+     "AGP",
+     "NPF",
+     "BOPF",
+     "MNF",
+     "NPEP"
+    ],
+    "UPA": [
+     "INC",
+     "DMK",
+     "NCP",
+     "RJD",
+     "JMM",
+     "IUML",
+     "KEC(M)",
+     "RSP",
+     "JKN",
+     "VCK",
+     "MDMK",
+     "HAMS",
+     "JD(S)",
+     "JVM"
+    ]
+   }
+  },
+  {
+   "from": 2023,
+   "label": "2024 general election",
+   "alliances": {
+    "NDA": [
+     "BJP",
+     "TDP",
+     "JD(U)",
+     "SHS",
+     "NCP",
+     "LJPRV",
+     "JD(S)",
+     "RLD",
+     "JSP",
+     "AGP",
+     "UPPL",
+     "AJSUP",
+     "ADAL",
+     "HAMS",
+     "NPEP",
+     "NDPP",
+     "SKM",
+     "PMK",
+     "AINRC",
+     "NPF"
+    ],
+    "INDIA": [
+     "INC",
+     "SP",
+     "AITC",
+     "DMK",
+     "SHSUBT",
+     "NCPSP",
+     "RJD",
+     "AAP",
+     "JMM",
+     "CPM",
+     "CPI",
+     "CPI(ML)(L)",
+     "IUML",
+     "VCK",
+     "JKN",
+     "JKNC",
+     "KEC",
+     "KEC(M)",
+     "RSP",
+     "MDMK",
+     "RLTP",
+     "BHRTADVSIP",
+     "VIP"
+    ]
+   }
+  },
+  {
+   "from": 2025,
+   "label": "since 2025",
+   "alliances": {
+    "NDA": [
+     "BJP",
+     "TDP",
+     "JD(U)",
+     "SHS",
+     "NCP",
+     "LJPRV",
+     "JD(S)",
+     "RLD",
+     "JSP",
+     "AGP",
+     "UPPL",
+     "AJSUP",
+     "ADAL",
+     "HAMS",
+     "NPEP",
+     "NDPP",
+     "SKM",
+     "PMK",
+     "AINRC",
+     "NPF",
+     "ADMK"
+    ],
+    "INDIA": [
+     "INC",
+     "SP",
+     "AITC",
+     "DMK",
+     "SHSUBT",
+     "NCPSP",
+     "RJD",
+     "AAP",
+     "JMM",
+     "CPM",
+     "CPI",
+     "CPI(ML)(L)",
+     "IUML",
+     "VCK",
+     "JKN",
+     "JKNC",
+     "KEC",
+     "KEC(M)",
+     "RSP",
+     "MDMK",
+     "RLTP",
+     "BHRTADVSIP",
+     "VIP"
+    ]
+   }
+  }
+ ]
+}
