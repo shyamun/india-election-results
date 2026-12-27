@@ -115,7 +115,12 @@ const PARENT = {
 };
 const MAP_TYPES = { gov: "Who governs now", ls: "Lok Sabha seats", ae: "Assembly seats" };
 const ASSEMBLY_LIFE = 5; // years an assembly result stays on the map without a newer one
-const homeState = { type: "gov", by: "party", year: null };
+// area: colour whole states or single constituencies; changes: pick out the seats that
+// changed hands; focus: the state the map is zoomed to ("" for all of India).
+const homeState = { type: "gov", by: "party", year: null, area: "seat", changes: false, focus: "" };
+// New names of the same party or alliance, so that a rename doesn't count as a change of hands.
+const RENAMED = { BHRS: "TRS", BRS: "TRS", JKNC: "JKN", INDIA: "UPA" };
+const sameSide = (a, b) => (RENAMED[a] || a) === (RENAMED[b] || b);
 const loadHistory = () => getJSON("data/reference/map-history.json");
 const loadAlliances = () => getJSON("data/reference/alliances.json");
 // Constituency borders (pc = Lok Sabha, ac = assembly) and who won each one.
@@ -212,11 +217,16 @@ async function viewHome() {
     '<p class="muted small" id="maptext"></p>' +
     '<div class="tabs" id="mtype">' + Object.entries(MAP_TYPES).map(([k, v]) => '<button data-t="' + k + '">' + v + "</button>").join("") + "</div>" +
     '<div class="tabs" id="mode"><button data-mode="party">By party</button><button data-mode="alliance">By alliance</button></div>' +
+    '<div class="tabs" id="area"><button data-area="state">State wise</button><button data-area="seat">Constituency wise</button></div>' +
+    '<div class="tabs" id="seatopts"><button id="changes">Seats that changed hands</button>' +
+    '<select id="focus" aria-label="Zoom to a state"><option value="">Zoom to a state: all India</option>' +
+    map.states.map((s) => s.name).sort().map((n) => "<option value=\"" + esc(n) + "\">" + esc(n) + "</option>").join("") + "</select></div>" +
     '<div class="slider" id="slider"><button id="yprev" aria-label="Year before">◀</button>' +
     '<input type="range" id="year" min="' + minYear + '" max="' + maxYear + '" step="1" aria-label="Year">' +
     '<button id="ynext" aria-label="Year after">▶</button><b id="ylabel"></b><button id="play">Play</button></div>' +
     '<p class="small muted" id="yearnote"></p>' +
     '<div class="mapwrap"><div class="map" id="map"></div><div class="side"><div id="info" class="infobox"></div><div id="legend"></div></div></div>' +
+    '<div id="changelist"></div>' +
     '<p class="small muted" id="mapsrc"></p>' +
     "<h2>Lok Sabha general elections</h2>" +
     (ls[0] ? '<div class="grid">' + card(ls[0]) + "</div>" : "") +
@@ -242,10 +252,21 @@ async function viewHome() {
   let seatsDrawn = new Map(); // shape index -> { party, key, st, no, id, name }
   let bySeat = new Set(); // areas drawn seat by seat
   let coveredAreas = new Set();
+  let pinned = null; // the seat last tapped: its box stays while the year changes
+  const wantKind = () => (homeState.area !== "seat" ? null : homeState.type === "ls" ? "pc" : homeState.type === "ae" ? "ac" : null);
   async function ensureSeats(kind) {
     try {
       const [shapes, res] = await Promise.all([loadSeatShapes(kind), loadSeatResults()]);
-      seatData = { kind, shapes: shapes.seats, source: shapes.source, res: new Map(res[kind].map((e) => [e.id, e])) };
+      const past = new Map(); // shape index -> its results in every election on these borders, oldest first
+      for (const e of res[kind].slice().sort((a, b) => a.year - b.year)) for (const [i, party, st, no] of e.w) {
+        if (!past.has(i)) past.set(i, []);
+        past.get(i).push({ id: e.id, year: e.year, party, st, no });
+      }
+      seatData = { kind, shapes: shapes.seats, source: shapes.source, res: new Map(res[kind].map((e) => [e.id, e])), past, held: new Map() };
+      for (const e of res[kind]) for (const st of new Set(e.w.map((w) => shapes.seats[w[0]].s))) {
+        if (!seatData.held.has(st)) seatData.held.set(st, new Set());
+        seatData.held.get(st).add(e.year); // the years each state voted on these borders
+      }
       document.getElementById("gseat").innerHTML = shapes.seats.map((x, i) => '<path data-i="' + i + '" d="' + x.d + '"></path>').join("");
     } catch (e) {
       failed.add(kind);
@@ -273,13 +294,22 @@ async function viewHome() {
     seatsDrawn = new Map();
     bySeat = new Set();
     const covered = new Set(); // areas whose election is drawn seat by seat, even through a neighbour's seats
-    const kind = type === "ls" ? "pc" : type === "ae" ? "ac" : null;
+    const kind = wantKind();
     if (kind && seatData && seatData.kind === kind) {
       const add = (entry, region) => {
         for (const [i, party, st, no] of entry.w) {
           const home = seatData.shapes[i].s;
           if (region && home !== region) continue;
-          seatsDrawn.set(i, { party, key: useAlliance ? allianceOf(era, party) || "Neither" : party, st, no, id: entry.id, name: seatData.shapes[i].n });
+          const x = { party, key: useAlliance ? allianceOf(era, party) || "Neither" : party, st, no, id: entry.id, name: seatData.shapes[i].n, before: null, beforeKey: null };
+          // Compare only with the election just before. A longer gap than one term means that one isn't in the data.
+          const lastYear = Math.max(...[...seatData.held.get(home)].filter((y) => y < entry.year));
+          x.before = (entry.year - lastYear <= ASSEMBLY_LIFE + 1 && seatData.past.get(i).find((h) => h.year === lastYear)) || null;
+          if (x.before) {
+            const eraThen = eraFor(al, x.before.year);
+            x.beforeKey = !useAlliance ? x.before.party : eraThen ? allianceOf(eraThen, x.before.party) || "Neither" : null;
+          }
+          x.changed = x.beforeKey ? !sameSide(x.beforeKey, x.key) : null; // null: nothing to compare with
+          seatsDrawn.set(i, x);
           bySeat.add(home);
         }
       };
@@ -300,6 +330,7 @@ async function viewHome() {
     return { era, useAlliance };
   }
 
+  const seatHref = (x) => "#/e/" + enc(x.id) + "/c/" + enc(x.st) + "/" + x.no;
   function seatInfo(i) {
     const box = document.getElementById("info");
     const shape = seatData.shapes[i];
@@ -314,13 +345,17 @@ async function viewHome() {
     const alli = era ? allianceOf(era, x.party) : null;
     box.innerHTML = "<b>" + esc(x.name) + "</b> <span class=\"small muted\">" + esc(x.st) + ", seat " + x.no + "</span><br>" +
       '<span class="chip">' + dot(x.party) + esc(x.party) + "</span> " + (homeState.by === "alliance" && era ? '<span class="small muted">' + esc(alli || "Neither alliance") + "</span>" : "") +
-      '<div class="small"><a href="#/e/' + enc(x.id) + "/c/" + enc(x.st) + "/" + x.no + '">' + esc(titleOf.get(x.id) || x.id) + ": this seat's result →</a></div>" +
+      (x.changed ? '<div class="small">Changed hands: ' + esc(x.beforeKey) + " (" + x.before.year + ") → <b>" + esc(x.key) + "</b></div>"
+        : x.changed === false ? '<div class="small muted">No change since ' + x.before.year + ".</div>" : "") +
+      '<div class="small"><a href="' + seatHref(x) + '">' + esc(titleOf.get(x.id) || x.id) + ": this seat's result →</a></div>" +
+      '<div class="small seatpast">Winners on these borders: ' + seatData.past.get(i).map((h) =>
+        '<a href="' + seatHref(h) + '"' + (h.id === x.id ? ' class="on"' : "") + ">" + h.year + " " + dot(h.party, h.year) + esc(h.party) + "</a>").join(" → ") + "</div>" +
       '<div class="small"><a href="#/s/' + enc(shape.s) + '">Elections in ' + esc(shape.s) + " →</a></div>";
   }
 
   function info(name) {
     const box = document.getElementById("info");
-    if (!name) { box.innerHTML = '<span class="muted small">Hover over or tap a state.</span>'; return; }
+    if (!name) { box.innerHTML = '<span class="muted small">Hover over or tap a ' + (wantKind() ? "seat" : "state") + ".</span>"; return; }
     const x = current.get(name) || {};
     let html = "<b>" + esc(name) + "</b><br>";
     if (homeState.type === "gov") {
@@ -344,7 +379,7 @@ async function viewHome() {
 
   function paint() {
     const { type, by, year } = homeState;
-    const want = type === "ls" ? "pc" : type === "ae" ? "ac" : null;
+    const want = wantKind();
     if (want && (!seatData || seatData.kind !== want) && !failed.has(want) && loading !== want) {
       loading = want;
       ensureSeats(want).then(() => { loading = null; if (document.getElementById("gseat")) paint(); });
@@ -354,20 +389,34 @@ async function viewHome() {
     document.querySelectorAll("#mtype button").forEach((b) => b.classList.toggle("on", b.dataset.t === type));
     document.querySelectorAll("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === by));
     const isGov = type === "gov";
+    const seatMode = !isGov && homeState.area === "seat";
+    const changes = seatMode && homeState.changes && seatLayer;
+    const focus = seatMode ? homeState.focus : "";
+    document.getElementById("area").hidden = isGov;
+    document.getElementById("seatopts").hidden = !seatMode;
+    document.querySelectorAll("#area button").forEach((b) => b.classList.toggle("on", b.dataset.area === homeState.area));
+    document.getElementById("changes").classList.toggle("on", homeState.changes);
+    document.getElementById("changes").setAttribute("aria-pressed", homeState.changes);
+    document.getElementById("focus").value = homeState.focus;
+    zoomTo(focus);
     yearInput.value = isGov ? maxYear : year;
     ["year", "yprev", "ynext", "play"].forEach((k) => (document.getElementById(k).disabled = isGov));
     document.getElementById("slider").classList.toggle("off", isGov);
     document.getElementById("ylabel").textContent = isGov ? "Now" : String(year);
     const lsNow = hist.lok_sabha.filter((e) => e.year <= year).pop();
+    const unit = useAlliance ? "alliance" : "party";
     document.getElementById("maptext").textContent = isGov
       ? "Each state is coloured by the party of its Chief Minister, as listed on " + asOf + ". Grey union territories have no elected legislature. Tap a state for its elections."
-      : type === "ls"
-        ? "Each Lok Sabha seat is coloured by the " + (useAlliance ? "alliance" : "party") + " of the MP who won it in the general election in force in the chosen year. Where that year's seat borders aren't available, the whole state takes the colour of the " + (useAlliance ? "alliance" : "party") + " that won most of its seats. Tap a seat for its result."
-        : "Each assembly seat is coloured by the " + (useAlliance ? "alliance" : "party") + " of the MLA who won it in the state's election in force in the chosen year. Where that election's seat borders aren't available, the whole state takes the colour of the " + (useAlliance ? "alliance" : "party") + " that won most seats. Grey means no elected assembly then. Tap a seat for its result.";
+      : !seatMode
+        ? "Each state is coloured by the " + unit + " that won the most " + (type === "ls" ? "of its Lok Sabha seats in the general election" : "seats in its assembly election") + " in force in the chosen year." + (type === "ae" ? " Grey means no elected assembly then." : "") + " Tap a state for its elections."
+        : (homeState.changes
+          ? "Bright seats changed hands: each has the colour of the " + unit + " that won it from another one at the seat's previous election. Faded seats were held, and grey ones can't be compared with the election before. "
+          : "Each " + (type === "ls" ? "Lok Sabha seat is coloured by the " + unit + " of the MP who won it in the general election" : "assembly seat is coloured by the " + unit + " of the MLA who won it in the state's election") + " in force in the chosen year. ") +
+          "Where that election's seat borders aren't available, the whole state " + (homeState.changes ? "is left faded" : "takes the colour of the " + unit + " that won most seats") + ". Tap a seat for its winners over the years.";
     const whole = isGov ? [] : map.states.map((s) => s.name).filter((n) => !coveredAreas.has(n) && (current.get(n) || {}).key).sort();
     let seatNote = "";
     if (!isGov && !want) seatNote = "";
-    else if (!isGov && !seatLayer) seatNote = failed.has(want) ? "Seat borders couldn't be loaded, so states are shown whole. " : "Loading seat borders… ";
+    else if (!isGov && !seatLayer) seatNote = failed.has(want) ? "Seat borders couldn't be loaded, so states are shown whole. Refresh the page to try again. " : "Loading seat borders… ";
     else if (!isGov && type === "ls" && !bySeat.size) seatNote = "Lok Sabha seat borders before the 2008 redraw aren't available as open data, so each state is shown whole. ";
     else if (!isGov && whole.length) seatNote = "Shown as whole states, as their seat borders for this election aren't available: " + whole.map(esc).join(", ") + ". ";
     document.getElementById("yearnote").innerHTML = isGov
@@ -375,6 +424,7 @@ async function viewHome() {
       : (type === "ls" && lsNow ? "Showing the Lok Sabha elected in " + lsNow.year + ". " : "") +
         (by === "alliance" && !era ? "There was no national alliance before " + firstEra + ", so this year is shown by party. " : "") +
         (useAlliance ? "Alliances as at the " + esc(era.label) + ". " : "") + seatNote +
+        (changes ? "By-elections aren't included. A renamed " + (useAlliance ? "alliance (UPA, now INDIA) doesn't count as a change; a party that switched alliance does. " : "party (TRS, now BRS) doesn't count as a change; a party that split (Shiv Sena, NCP, LJP) does. ") : "") +
         "State borders are today's; a state that was part of another then shows that state's result.";
     document.getElementById("mapsrc").innerHTML = isGov
       ? 'Source: <a href="' + esc(gov.source.url) + '">' + esc(gov.source.name) + "</a>. "
@@ -385,7 +435,8 @@ async function viewHome() {
       const k = (current.get(p.dataset.name) || {}).key;
       // Under drawn seats, any gap (an area the seat file leaves out) shows the state's leading party, faded.
       p.style.fill = k ? color(k) : NO_GOV;
-      p.style.fillOpacity = coveredAreas.has(p.dataset.name) ? "0.4" : "";
+      p.style.fillOpacity = changes ? "0.12" : coveredAreas.has(p.dataset.name) ? "0.4" : "";
+      if (changes) p.style.fill = NO_GOV;
     });
     const gseat = document.getElementById("gseat");
     gseat.style.display = seatLayer ? "" : "none";
@@ -395,25 +446,30 @@ async function viewHome() {
       const x = seatsDrawn.get(i);
       const show = x || bySeat.has(seatData.shapes[i].s);
       p.style.display = show ? "" : "none";
-      if (show && !x) unmatched++;
-      if (show) p.style.fill = x ? color(x.key) : UNMATCHED;
+      p.classList.toggle("pin", i === pinned);
+      p.style.opacity = focus && seatData.shapes[i].s !== focus ? "0.25" : "";
+      if (show && !x && (!focus || seatData.shapes[i].s === focus)) unmatched++;
+      if (show) p.style.fill = x && !(changes && x.changed == null) ? color(x.key) : UNMATCHED;
+      p.style.fillOpacity = !changes || (x && x.changed) ? "" : x && x.changed === false ? "0.18" : "0.4";
     });
     const none = isGov ? "No legislature" : type === "ae" ? "No assembly then" : "No result";
     const groups = {};
     for (const s of map.states) {
-      if (coveredAreas.has(s.name)) continue;
+      if (coveredAreas.has(s.name) || (focus && s.name !== focus)) continue;
       const k = (current.get(s.name) || {}).key || none;
       (groups[k] = groups[k] || []).push(s.name);
     }
     const order = Object.keys(groups).sort((a, b) => (a === none) - (b === none) || groups[b].length - groups[a].length || a.localeCompare(b));
     let seatLegend = "";
-    if (seatsDrawn.size) {
+    const inView = [...seatsDrawn].filter(([i]) => !focus || seatData.shapes[i].s === focus).map(([, x]) => x);
+    if (inView.length && changes) seatLegend = changeLegend(inView, unmatched, focus) + (order.length ? '<div class="small" style="margin-top:8px"><b>States shown whole, so not compared</b></div>' : "");
+    else if (inView.length) {
       const n = {};
-      for (const x of seatsDrawn.values()) n[x.key] = (n[x.key] || 0) + 1;
+      for (const x of inView) n[x.key] = (n[x.key] || 0) + 1;
       const keys = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
       const top = keys.length > 14 ? keys.slice(0, 12) : keys;
       const rest = keys.slice(top.length).reduce((t, k) => t + n[k], 0);
-      seatLegend = '<div class="small"><b>' + fmt(seatsDrawn.size) + " seats on the map</b></div>" +
+      seatLegend = '<div class="small"><b>' + fmt(inView.length) + " seats on the map" + (focus ? " in " + esc(focus) : "") + "</b></div>" +
         '<div class="chips">' + top.map((k) => '<span class="chip">' + dot(k) + esc(k) + " " + n[k] + "</span>").join("") +
         (rest ? '<span class="chip">' + (keys.length - top.length) + " other parties " + rest + "</span>" : "") +
         (unmatched ? '<span class="chip"><i style="background:' + UNMATCHED + '"></i>Border not matched ' + unmatched + "</span>" : "") + "</div>" +
@@ -422,11 +478,62 @@ async function viewHome() {
     document.getElementById("legend").innerHTML = seatLegend + '<div class="legend">' + order.map((k) =>
       '<div class="lg"><span class="chip">' + (k === none ? '<i style="background:' + NO_GOV + '"></i>' : dot(k)) + esc(k) + " " + groups[k].length + "</span> " +
       '<span class="small">' + groups[k].sort().map((n) => '<a href="#/s/' + enc(n) + '">' + esc(n) + "</a>").join(", ") + "</span></div>").join("") + "</div>";
-    info(lastInfo);
+    document.getElementById("changelist").innerHTML = changes && focus ? changeTable(inView, focus) : "";
+    if (pinned != null && seatLayer && (seatsDrawn.has(pinned) || bySeat.has(seatData.shapes[pinned].s))) seatInfo(pinned);
+    else info(lastInfo);
+  }
+
+  // How many seats changed hands, and the commonest changes.
+  function changeLegend(seats, unmatched, focus) {
+    const flips = new Map();
+    let changed = 0, held = 0;
+    for (const x of seats) {
+      if (x.changed === false) held++;
+      if (!x.changed) continue;
+      changed++;
+      const k = x.beforeKey + "\n" + x.key;
+      flips.set(k, (flips.get(k) || 0) + 1);
+    }
+    const none = seats.length - changed - held + unmatched;
+    const top = [...flips].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const shown = top.slice(0, 12);
+    const rest = top.slice(12).reduce((t, f) => t + f[1], 0);
+    return '<div class="small"><b>' + fmt(changed) + " of " + fmt(changed + held) + " seats changed hands" + (focus ? " in " + esc(focus) : "") + "</b>" +
+      (none ? '<br><span class="muted">' + fmt(none) + " more can't be compared: the election before used other borders or isn't in the data, or the seat's border wasn't matched.</span>" : "") + "</div>" +
+      '<div class="flips">' + shown.map(([k, n]) => {
+        const [a, b] = k.split("\n");
+        return '<div><span class="chip">' + dot(a) + esc(a) + '</span> → <span class="chip">' + dot(b) + esc(b) + "</span> <b>" + fmt(n) + "</b></div>";
+      }).join("") + (rest ? '<div class="small muted">Other changes: ' + fmt(rest) + "</div>" : "") + "</div>" +
+      (changed && !focus ? '<div class="small muted">Zoom to a state to list its seats.</div>' : "");
+  }
+  function changeTable(seats, name) {
+    const rows = seats.filter((x) => x.changed).sort((a, b) => a.name.localeCompare(b.name));
+    if (!rows.length) return '<p class="muted small">' + (seats.some((x) => x.changed === false) ? "No seat in " + esc(name) + " changed hands at this election." : "Nothing to compare in " + esc(name) + " for this year: the election before used other seat borders or isn't in the data.") + "</p>";
+    return "<h3>Seats that changed hands in " + esc(name) + '</h3><div class="changes"><table><thead><tr><th>Constituency</th><th>Before</th><th>Now</th></tr></thead><tbody>' +
+      rows.map((x) => '<tr><td><a href="' + seatHref(x) + '">' + esc(x.name) + "</a></td>" +
+        [[x.before.party, x.beforeKey, x.before.year], [x.party, x.key, seatData.res.get(x.id).year]].map(([p, k, y]) =>
+          "<td>" + dot(p, y) + esc(p) + (k !== p ? ' <span class="small muted">' + esc(k) + "</span>" : "") + ' <span class="small muted">' + y + "</span></td>").join("") + "</tr>").join("") +
+      "</tbody></table></div>";
+  }
+  // Zoom the map to one state, or back out to all of India; border lines get thinner to match.
+  function zoomTo(name) {
+    const svg = document.querySelector("#map svg");
+    if (svg.dataset.zoom === name) return;
+    svg.dataset.zoom = name;
+    const path = name && [...document.querySelectorAll("#gst path")].find((p) => p.dataset.name === name);
+    if (!path) { svg.setAttribute("viewBox", map.viewBox); svg.style.setProperty("--z", 1); return; }
+    const b = path.getBBox();
+    const full = map.viewBox.split(" ").map(Number);
+    const w = Math.max(b.width, b.height * full[2] / full[3]) * 1.08, h = w * full[3] / full[2];
+    svg.setAttribute("viewBox", [b.x + b.width / 2 - w / 2, b.y + b.height / 2 - h / 2, w, h].map((v) => v.toFixed(2)).join(" "));
+    svg.style.setProperty("--z", Math.pow(w / full[2], 0.75).toFixed(4));
   }
   const setYear = (y) => { homeState.year = Math.max(minYear, Math.min(maxYear, y)); paint(); };
   const stop = () => { clearInterval(timer); timer = null; document.getElementById("play").textContent = "Play"; };
-  document.querySelectorAll("#mtype button").forEach((b) => (b.onclick = () => { stop(); homeState.type = b.dataset.t; paint(); }));
+  document.querySelectorAll("#mtype button").forEach((b) => (b.onclick = () => { stop(); if (homeState.type !== b.dataset.t) pinned = null; homeState.type = b.dataset.t; failed.clear(); paint(); }));
+  document.querySelectorAll("#area button").forEach((b) => (b.onclick = () => { homeState.area = b.dataset.area; pinned = null; failed.clear(); paint(); }));
+  document.getElementById("changes").onclick = () => { homeState.changes = !homeState.changes; paint(); };
+  document.getElementById("focus").onchange = (e) => { homeState.focus = e.target.value; lastInfo = e.target.value; pinned = null; paint(); };
   document.querySelectorAll("#mode button").forEach((b) => (b.onclick = () => { homeState.by = b.dataset.mode; paint(); }));
   yearInput.addEventListener("input", () => { stop(); setYear(+yearInput.value); });
   document.getElementById("yprev").onclick = () => { stop(); setYear(homeState.year - 1); };
@@ -442,15 +549,19 @@ async function viewHome() {
     }, 700);
   };
   const gseat = document.getElementById("gseat");
-  gseat.addEventListener("mouseover", (e) => { const i = e.target.dataset && e.target.dataset.i; if (i != null && seatData) seatInfo(+i); });
+  gseat.addEventListener("mouseover", (e) => { const i = e.target.dataset && e.target.dataset.i; if (i != null && seatData && pinned == null) seatInfo(+i); });
   gseat.addEventListener("click", (e) => {
     const i = e.target.dataset && e.target.dataset.i;
-    const x = i != null && seatsDrawn.get(+i);
-    if (x) location.hash = "#/e/" + enc(x.id) + "/c/" + enc(x.st) + "/" + x.no;
-    else if (i != null && seatData) seatInfo(+i);
+    if (i == null || !seatData) return;
+    // Tapping the same seat again lets go of it.
+    pinned = pinned === +i ? null : +i;
+    gseat.querySelectorAll(".pin").forEach((p) => p.classList.remove("pin"));
+    if (pinned != null) { e.target.classList.add("pin"); e.target.parentNode.append(e.target); }
+    seatInfo(+i);
+    document.getElementById("info").scrollIntoView({ block: "nearest", behavior: "smooth" });
   });
   document.querySelectorAll("#gst path").forEach((p) => {
-    const show = () => { lastInfo = p.dataset.name; info(lastInfo); };
+    const show = () => { if (pinned != null) return; lastInfo = p.dataset.name; info(lastInfo); };
     p.addEventListener("mouseenter", show);
     p.addEventListener("focus", show);
     p.addEventListener("click", () => { location.hash = "#/s/" + enc(p.dataset.name); });
