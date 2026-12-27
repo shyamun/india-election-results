@@ -71,7 +71,9 @@ ALIAS = {"leh": "ladakh", "baleshwar": "balasore", "hugli": "hooghly", "araku": 
 
 
 def norm(s):
-    s = re.sub(r"\(.*?\)", "", str(s or "").lower())
+    # Some names in the source carry the heading of the table after them ("Mandya % VOTES CANDIDATE NAME ...").
+    s = re.sub(r"\s*% votes candidate.*", "", str(s or "").lower())
+    s = re.sub(r"\(.*?\)", "", s)
     s = re.sub(r"[^a-z0-9]", "", s)
     return ALIAS.get(s, s)
 

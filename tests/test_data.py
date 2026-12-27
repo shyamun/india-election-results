@@ -66,6 +66,13 @@ class Reference(unittest.TestCase):
         self.assertEqual(ls24["states"]["Uttar Pradesh"][0], 80)
         self.assertEqual(ls24["states"]["Uttar Pradesh"][1][0][:2], ["SP", 37])
 
+    def test_seat_names_with_table_heading_are_matched(self):
+        from scraper.build_seat_maps import norm
+        self.assertEqual(norm("Mandya % VOTES CANDIDATE NAME SEX AGE CATEGORY PARTY SYMBOL GENERAL POSTAL TOTAL POLLED"), "mandya")
+        res = json.load(open(os.path.join(model.DATA_DIR, "reference", "seat-results.json"), encoding="utf-8"))
+        drawn = {e["id"]: len(e["w"]) for e in res["ac"]}
+        self.assertEqual(drawn["ae-karnataka-2018"], 223)
+
     def test_seat_maps(self):
         ref = os.path.join(model.DATA_DIR, "reference")
         res = json.load(open(os.path.join(ref, "seat-results.json"), encoding="utf-8"))

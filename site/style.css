@@ -78,9 +78,18 @@ mark { background: var(--mark, #ffe58a); color: inherit; border-radius: 2px; }
 .map svg { width: 100%; height: auto; max-height: 78vh; display: block; }
 .map path { stroke: var(--surface); stroke-width: 0.6; cursor: pointer; transition: opacity .15s; }
 .map path:hover, .map path:focus { opacity: .75; outline: none; stroke: var(--text); stroke-width: 1.2; }
-#gseat path { stroke: var(--surface); stroke-width: 0.15; }
-#gseat path:hover { stroke: var(--text); stroke-width: 0.8; opacity: .8; }
-#gout path { fill: none; stroke: var(--text); stroke-width: 0.45; opacity: .5; pointer-events: none; }
+#gseat path { stroke: var(--surface); stroke-width: calc(0.15px * var(--z, 1)); }
+#gseat path:hover { stroke: var(--text); stroke-width: calc(0.8px * var(--z, 1)); opacity: .8; }
+#gseat path.pin { stroke: var(--text); stroke-width: calc(1.2px * var(--z, 1)); }
+#gout path { fill: none; stroke: var(--text); stroke-width: calc(0.45px * var(--z, 1)); opacity: .5; pointer-events: none; }
+.tabs[hidden] { display: none; }
+.seatpast { margin: 4px 0; line-height: 1.8; }
+.seatpast a { white-space: nowrap; }
+.seatpast a.on { font-weight: 700; }
+.seatpast i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; }
+.flips { margin: 6px 0; line-height: 1.9; }
+.changes { max-height: 420px; overflow: auto; }
+.changes i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
 .infobox { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 84px; margin-bottom: 12px; }
 .legend .lg { margin: 0 0 8px; }
 .legend .chip { font-weight: 600; }
