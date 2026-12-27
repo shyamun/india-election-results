@@ -16,7 +16,7 @@ a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 .wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
 header { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-header .wrap { display: flex; align-items: center; gap: 20px; height: 54px; flex-wrap: wrap; }
+header .wrap { display: flex; align-items: center; gap: 8px 20px; min-height: 54px; padding-top: 8px; padding-bottom: 8px; flex-wrap: wrap; }
 .brand { font-weight: 700; font-size: 17px; color: var(--text); }
 nav { display: flex; gap: 4px; }
 nav.main a { color: var(--text); padding: 6px 12px; border-radius: 8px; font-weight: 500; }
@@ -28,7 +28,7 @@ nav.minor a { color: var(--muted); }
 nav.minor a.on { color: var(--text); font-weight: 600; }
 #theme { padding: 4px 9px; font-size: 14px; line-height: 1.2; }
 @media (max-width: 720px) {
-  header .wrap { height: auto; padding-top: 8px; padding-bottom: 8px; gap: 8px; }
+  header .wrap { gap: 8px; }
   nav.main { order: 3; width: 100%; overflow-x: auto; }
   nav.main a { white-space: nowrap; padding: 6px 10px; }
 }
@@ -113,7 +113,7 @@ svg.sym { width: 1.25em; height: 1.25em; vertical-align: -0.3em; margin-right: 4
 svg.sym.big { width: 72px; height: 72px; margin: 0; }
 i.pdot { display: block; width: 72px; height: 72px; border-radius: 50%; flex: none; }
 /* search */
-.gsearch { position: relative; margin-left: auto; flex: 0 1 300px; }
+.gsearch { position: relative; margin-left: auto; flex: 1 1 220px; max-width: 300px; }
 .gsearch input { width: 100%; padding: 6px 10px; font-size: 14px; }
 .sugg { position: absolute; left: 0; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0,0,0,.14); z-index: 20; max-height: 70vh; overflow-y: auto; min-width: 300px; }
@@ -133,7 +133,7 @@ i.pdot { display: block; width: 72px; height: 72px; border-radius: 50%; flex: no
 .hero h1 { font-size: 28px; }
 .tries a { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
 .stats.big b { font-size: 26px; color: var(--accent); }
-@media (max-width: 720px) { .gsearch { order: 4; flex: 1 1 100%; margin-left: 0; } .hero { padding: 16px; } .hero h1 { font-size: 22px; } }
+@media (max-width: 720px) { .gsearch { order: 4; flex: 1 1 100%; max-width: none; margin-left: 0; } .hero { padding: 16px; } .hero h1 { font-size: 22px; } }
 /* seats half-circle and highlights */
 .hemirow { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .hemi svg { width: min(100%, 360px); display: block; }
