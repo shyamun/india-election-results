@@ -1,12 +1,9 @@
 name: Publish results page
 
-# Publishes site/ to GitHub Pages after every push to main that touches it,
-# and after each scrape run (pushes made by a workflow don't start other
-# workflows, so this listens for the scrape run to finish instead).
+# Publish the repository root to GitHub Pages after pushes to main.
 on:
   push:
     branches: [main]
-    paths: ["site/**"]
   workflow_run:
     workflows: ["Scrape new results"]
     types: [completed]
@@ -35,6 +32,6 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: .
       - id: deployment
         uses: actions/deploy-pages@v4
